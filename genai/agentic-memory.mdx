@@ -1,0 +1,547 @@
+---
+title: "Agentic Memory"
+description: "Implement persistent, contextual memory for AI agents with FalkorDB using Graphiti, Cognee, and Mem0. Build temporally-aware, multi-tenant knowledge graphs for multi-agent AI systems."
+---
+
+Agentic memory enables AI agents to maintain persistent, contextual memory across interactions. FalkorDB provides an ideal foundation for agentic memory systems through its graph database capabilities — allowing agents to store, retrieve, and reason over complex relationships and temporal information.
+
+**Why FalkorDB for agentic memory:**
+- **Graph-native storage** — natural representation of entities, relationships, and contexts
+- **Fast traversals** — quick retrieval of connected information for context-aware responses
+- **Temporal support** — track how knowledge and relationships change over time
+- **Multi-tenant architecture** — isolated memory spaces for different agents or users
+- **Hybrid search** — combine vector similarity with graph relationships for precise retrieval
+
+## Choose a framework
+
+<CardGroup cols={2}>
+  <Card title="Graphiti" icon="clock" href="#graphiti">
+    Temporally-aware knowledge graphs for multi-agent AI systems with persistent memory and hybrid search.
+  </Card>
+  <Card title="Graphiti MCP Server" icon="server" href="#graphiti-mcp-server">
+    Run Graphiti as an MCP server for Claude Desktop, Cursor IDE, and other AI clients. Experimental.
+  </Card>
+  <Card title="Cognee" icon="brain" href="#cognee">
+    Flexible memory management combining graph and vector storage for hybrid retrieval.
+  </Card>
+  <Card title="Mem0" icon="user" href="#mem0">
+    Per-user graph isolation with graph-structured memory for multi-user AI agents.
+  </Card>
+</CardGroup>
+
+---
+
+## Graphiti
+
+[Graphiti](https://github.com/getzep/graphiti) is a Python framework for building **temporally-aware, multi-tenant knowledge graphs** for multi-agent AI systems. It supports real-time integration of structured and unstructured data with hybrid search, temporal reasoning, and collaborative agent memory.
+
+### Installation
+
+```bash
+pip install graphiti-core[falkordb]
+```
+
+### Prerequisites
+
+- Python 3.10 or higher
+- FalkorDB instance (Cloud or self-hosted)
+- OpenAI API key (for embeddings and LLM features)
+
+### Quick start
+
+```python
+import asyncio
+from datetime import datetime
+from graphiti_core import Graphiti
+from graphiti_core.nodes import EpisodeType
+
+async def main():
+    # Initialize Graphiti with FalkorDB
+    graphiti = Graphiti(
+        uri="falkor://localhost:6379",
+        # For FalkorDB Cloud:
+        # uri="falkor://your-instance.falkordb.cloud:6379",
+        # username="default",
+        # password="your-password"
+    )
+
+    # Build indices (run once during setup)
+    await graphiti.build_indices_and_constraints()
+
+    # Add an episode — a chunk of text or structured data with temporal context
+    episode_body = """
+    Alice met Bob at the AI conference in San Francisco on March 15, 2024.
+    They discussed the latest developments in graph databases and decided to
+    collaborate on a new project using FalkorDB.
+    """
+
+    await graphiti.add_episode(
+        name="Conference Meeting",
+        episode_body=episode_body,
+        episode_type=EpisodeType.text,
+        reference_time=datetime(2024, 3, 15),
+        source_description="Conference notes",
+    )
+
+    # Search the knowledge graph
+    search_results = await graphiti.search(
+        query="What did Alice and Bob discuss?",
+        num_results=5,
+    )
+
+    for result in search_results:
+        print(f"- {result}")
+
+    await graphiti.close()
+
+asyncio.run(main())
+```
+
+### Hybrid search
+
+```python
+# Find specific entities
+nodes = await graphiti.retrieve_nodes(query="Alice", num_results=10)
+
+# Find specific conversations or events
+episodes = await graphiti.retrieve_episodes(query="conference meeting", num_results=5)
+
+# Combined hybrid search
+results = await graphiti.search(query="project collaboration", num_results=10)
+```
+
+### Temporal queries
+
+```python
+from datetime import datetime
+
+# Query the graph as it was at a specific point in time
+results = await graphiti.search(
+    query="What projects was Alice working on?",
+    reference_time=datetime(2024, 3, 1),
+    num_results=5,
+)
+```
+
+### Multi-tenant architecture
+
+```python
+# Each user or agent gets its own isolated graph
+graphiti_user1 = Graphiti(uri="falkor://localhost:6379", graph_name="user1_memory")
+graphiti_user2 = Graphiti(uri="falkor://localhost:6379", graph_name="user2_memory")
+```
+
+### Custom LLM configuration
+
+```python
+from graphiti_core.llm_client import OpenAIClient
+
+llm_client = OpenAIClient(api_key="your-openai-key", model="gpt-4", temperature=0.7)
+
+graphiti = Graphiti(uri="falkor://localhost:6379", llm_client=llm_client)
+```
+
+**Resources:** [Graphiti documentation](https://help.getzep.com/graphiti/) · [GitHub](https://github.com/getzep/graphiti) · [FalkorDB configuration guide](https://help.getzep.com/graphiti/configuration/graph-db-configuration#falkordb) · [Blog: Get started with Graphiti](https://www.falkordb.com/blog/graphiti-get-started/)
+
+---
+
+## Graphiti MCP Server
+
+<Warning>
+  The Graphiti MCP Server integration is experimental. It provides persistent AI agent memory for Claude Desktop, Cursor IDE, and other MCP-compatible clients via FalkorDB-powered knowledge graphs.
+</Warning>
+
+The [Graphiti MCP Server](https://github.com/getzep/graphiti/tree/main/mcp_server) implements the Model Context Protocol to give AI clients access to graph-based knowledge storage backed by FalkorDB. AI assistants can store and retrieve information across conversations, building contextual memory over time.
+
+### Prerequisites
+
+- Docker and Docker Compose
+- At least one LLM provider API key (OpenAI recommended)
+
+### Quick start with Docker Compose
+
+<Tabs>
+  <Tab title="Combined image (recommended)">
+    A single container that includes both FalkorDB and the MCP server.
+
+    ```bash
+    mkdir graphiti-mcp && cd graphiti-mcp
+    curl -O https://raw.githubusercontent.com/getzep/graphiti/main/mcp_server/docker/docker-compose.yml
+    ```
+
+    Create a `.env` file:
+
+    ```env
+    OPENAI_API_KEY=your-openai-api-key
+    FALKORDB_PASSWORD=
+    GRAPHITI_GROUP_ID=main
+    ```
+
+    ```bash
+    docker-compose up -d
+    ```
+
+    Services:
+    - **FalkorDB (Redis):** `localhost:6379`
+    - **FalkorDB Browser UI:** `http://localhost:3000`
+    - **MCP Server:** `http://localhost:8000/mcp/`
+    - **Health check:** `http://localhost:8000/health`
+  </Tab>
+  <Tab title="Separate containers">
+    Run FalkorDB and the MCP server as separate containers for more flexibility.
+
+    ```bash
+    mkdir graphiti-mcp && cd graphiti-mcp
+    curl -O https://raw.githubusercontent.com/getzep/graphiti/main/mcp_server/docker/docker-compose-falkordb.yml
+    mv docker-compose-falkordb.yml docker-compose.yml
+    ```
+
+    Create a `.env` file:
+
+    ```env
+    OPENAI_API_KEY=your-openai-api-key
+    FALKORDB_URI=redis://falkordb:6379
+    FALKORDB_PASSWORD=
+    FALKORDB_DATABASE=default_db
+    GRAPHITI_GROUP_ID=main
+    ```
+
+    ```bash
+    docker-compose up -d
+    ```
+  </Tab>
+  <Tab title="Manual Docker">
+    Run containers individually:
+
+    ```bash
+    # Step 1: Run FalkorDB
+    docker run -d \
+      --name falkordb \
+      -p 6379:6379 \
+      -p 3000:3000 \
+      falkordb/falkordb:latest
+
+    # Step 2: Run the MCP server
+    docker run -d \
+      --name graphiti-mcp \
+      -e OPENAI_API_KEY="your-openai-api-key" \
+      -e FALKORDB_URI="redis://host.docker.internal:6379" \
+      -e FALKORDB_PASSWORD="" \
+      -e FALKORDB_DATABASE="default_db" \
+      -e GRAPHITI_GROUP_ID="main" \
+      -p 8000:8000 \
+      zepai/knowledge-graph-mcp:standalone
+    ```
+  </Tab>
+</Tabs>
+
+### Connect to Claude Desktop
+
+Edit your Claude Desktop config file:
+- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+
+```json
+{
+  "mcpServers": {
+    "graphiti-memory": {
+      "transport": "http",
+      "url": "http://localhost:8000/mcp/"
+    }
+  }
+}
+```
+
+Restart Claude Desktop. Claude will now store and retrieve information from the FalkorDB knowledge graph.
+
+### Connect to Cursor IDE
+
+Add to `.vscode/mcp.json` or Cursor settings:
+
+```json
+{
+  "mcpServers": {
+    "graphiti-memory": {
+      "uri": "http://localhost:8000/mcp/",
+      "transport": { "type": "http" }
+    }
+  }
+}
+```
+
+### LLM provider configuration
+
+The server supports multiple LLM providers. Set the appropriate key in your `.env` file:
+
+```env
+# OpenAI (default)
+OPENAI_API_KEY=sk-proj-your-key-here
+
+# Anthropic
+ANTHROPIC_API_KEY=your-anthropic-key
+
+# Google Gemini
+GOOGLE_API_KEY=your-google-key
+
+# Groq
+GROQ_API_KEY=your-groq-key
+
+# Azure OpenAI
+AZURE_OPENAI_API_KEY=your-azure-key
+AZURE_OPENAI_ENDPOINT=your-endpoint-url
+AZURE_OPENAI_DEPLOYMENT=your-deployment-name
+```
+
+### Key environment variables
+
+| Variable | Description | Default |
+|---|---|---|
+| `OPENAI_API_KEY` | OpenAI API key (or use another provider) | — |
+| `FALKORDB_URI` | FalkorDB connection URI | `redis://localhost:6379` |
+| `FALKORDB_PASSWORD` | FalkorDB password | — |
+| `FALKORDB_DATABASE` | Database name | `default_db` |
+| `SEMAPHORE_LIMIT` | Episode processing concurrency limit | `10` |
+
+### Custom graph queries
+
+You can also query the Graphiti memory graph directly using FalkorDB:
+
+```python
+from falkordb import FalkorDB
+
+db = FalkorDB(host='localhost', port=6379)
+graph = db.select_graph('graphiti_memory')
+
+# Find all entities related to a specific entity
+result = graph.query("""
+MATCH (e:Entity)-[r:RELATES_TO]->(e2:Entity)
+WHERE e.name CONTAINS 'John'
+RETURN e.name AS entity, type(r) AS relationship, e2.name AS related_entity
+LIMIT 10
+""")
+
+for record in result.result_set:
+    print(f"{record[0]} -> {record[1]} -> {record[2]}")
+```
+
+**Resources:** [Graphiti MCP Server on GitHub](https://github.com/getzep/graphiti/tree/main/mcp_server/docker) · [Docker Hub](https://hub.docker.com/r/zepai/knowledge-graph-mcp) · [Blog: MCP integration with FalkorDB](https://www.falkordb.com/blog/mcp-integration-falkordb-graphrag/)
+
+---
+
+## Cognee
+
+[Cognee](https://github.com/topoteretes/cognee) is a memory management framework for AI agents that combines graph database capabilities with vector storage to create rich, context-aware memory systems.
+
+### Installation
+
+```bash
+pip install cognee
+pip install cognee-community-hybrid-adapter-falkor
+```
+
+### Quick start
+
+```python
+import asyncio
+import os
+import pathlib
+from os import path
+from cognee import config, prune, add, cognify, search, SearchType
+
+# Import to enable FalkorDB support
+import cognee_community_hybrid_adapter_falkor.register
+
+async def main():
+    system_path = pathlib.Path(__file__).parent
+    config.system_root_directory(path.join(system_path, ".cognee_system"))
+    config.data_root_directory(path.join(system_path, ".cognee_data"))
+
+    # Use SQLite for relational metadata
+    config.set_relational_db_config({"db_provider": "sqlite"})
+
+    # Use FalkorDB for both vector and graph storage
+    config.set_vector_db_config({
+        "vector_db_provider": "falkordb",
+        "vector_db_url": os.getenv("GRAPH_DB_URL", "localhost"),
+        "vector_db_port": int(os.getenv("GRAPH_DB_PORT", "6379")),
+    })
+    config.set_graph_db_config({
+        "graph_database_provider": "falkordb",
+        "graph_database_url": os.getenv("GRAPH_DB_URL", "localhost"),
+        "graph_database_port": int(os.getenv("GRAPH_DB_PORT", "6379")),
+    })
+
+    await prune.prune_data()
+    await prune.prune_system()
+
+    text_data = """
+    Sarah is a software engineer at TechCorp. She specializes in machine learning
+    and has been working on implementing graph-based recommendation systems.
+    Sarah recently collaborated with Mike on a new project using FalkorDB.
+    Mike is the lead data scientist at TechCorp.
+    """
+
+    await add(text_data)
+    await cognify()
+
+    search_results = await search(
+        query_type=SearchType.GRAPH_COMPLETION,
+        query_text="What does Sarah work on?",
+    )
+
+    for result in search_results:
+        print("\n" + result)
+
+asyncio.run(main())
+```
+
+### Search types
+
+```python
+from cognee import search, SearchType
+
+# Graph completion — uses graph structure for context
+graph_results = await search(
+    query_type=SearchType.GRAPH_COMPLETION,
+    query_text="machine learning projects",
+)
+
+# Similarity — semantic vector search
+similarity_results = await search(
+    query_type=SearchType.SIMILARITY,
+    query_text="machine learning projects",
+)
+
+# Insights — combines multiple approaches
+insights_results = await search(
+    query_type=SearchType.INSIGHTS,
+    query_text="machine learning projects",
+)
+```
+
+### LLM configuration
+
+```python
+import os
+from cognee import config
+
+os.environ["LLM_API_KEY"] = "your-openai-api-key"
+
+config.set_llm_config({
+    "llm_provider": "openai",
+    "llm_model": "gpt-4",
+    "llm_temperature": 0.7,
+})
+```
+
+**Resources:** [Cognee documentation](https://github.com/topoteretes/cognee-community) · [GitHub](https://github.com/topoteretes/cognee) · [FalkorDB adapter](https://github.com/topoteretes/cognee-community/blob/main/packages/hybrid/falkordb/README.md)
+
+---
+
+## Mem0
+
+[Mem0](https://github.com/mem0ai/mem0) is a memory management framework for AI agents. The [mem0-falkordb](https://github.com/FalkorDB/mem0-falkordb) plugin adds FalkorDB as a graph store backend with per-user graph isolation — without modifying any Mem0 source code.
+
+Each user automatically gets their own isolated FalkorDB graph (e.g., `mem0_alice`, `mem0_bob`), providing natural data isolation, simpler Cypher queries (no `WHERE user_id =` clauses), and easy cleanup.
+
+### Installation
+
+```bash
+pip install mem0ai
+pip install mem0-falkordb
+```
+
+### Quick start
+
+```python
+from mem0_falkordb import register
+register()
+
+from mem0 import Memory
+
+config = {
+    "graph_store": {
+        "provider": "falkordb",
+        "config": {
+            "host": "localhost",
+            "port": 6379,
+            "database": "mem0",
+        },
+    },
+    "llm": {
+        "provider": "openai",
+        "config": {"model": "gpt-4o-mini"},
+    },
+}
+
+m = Memory.from_config(config)
+
+# Add memories for a user
+m.add("I love pizza", user_id="alice")
+m.add("Alice is a software engineer", user_id="alice")
+m.add("Alice works on AI projects", user_id="alice")
+
+# Search the memory
+results = m.search("what does alice like?", user_id="alice")
+print(results)
+```
+
+### Working with multiple users
+
+```python
+m.add("Alice loves pizza", user_id="alice")
+m.add("Bob prefers pasta", user_id="bob")
+
+# Results are isolated per user
+alice_results = m.search("what food?", user_id="alice")  # Returns pizza info
+bob_results = m.search("what food?", user_id="bob")      # Returns pasta info
+```
+
+### Memory operations
+
+```python
+# Get all memories for a user
+all_memories = m.get_all(user_id="alice")
+
+# Update — Mem0 handles conflict resolution automatically
+m.add("Alice now prefers sushi", user_id="alice")
+
+# Delete specific memory
+m.delete(memory_id="specific-id", user_id="alice")
+
+# Delete all memories for a user (drops the user's graph)
+m.delete_all(user_id="alice")
+
+# Memory history
+history = m.history(memory_id="specific-id")
+```
+
+### FalkorDB Cloud configuration
+
+```python
+config = {
+    "graph_store": {
+        "provider": "falkordb",
+        "config": {
+            "host": "your-instance.falkordb.cloud",
+            "port": 6379,
+            "username": "default",
+            "password": "your-password",
+            "database": "mem0",
+        },
+    },
+}
+```
+
+### Graph store configuration options
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `host` | str | `localhost` | FalkorDB server host |
+| `port` | int | `6379` | FalkorDB server port |
+| `database` | str | `mem0` | Graph name prefix (each user gets `{database}_{user_id}`) |
+| `username` | str | `None` | Authentication username (optional) |
+| `password` | str | `None` | Authentication password (optional) |
+| `base_label` | bool | `True` | Use `__Entity__` base label |
+
+**Resources:** [PyPI package](https://pypi.org/project/mem0-falkordb/) · [GitHub](https://github.com/FalkorDB/mem0-falkordb) · [Mem0 documentation](https://github.com/mem0ai/mem0)

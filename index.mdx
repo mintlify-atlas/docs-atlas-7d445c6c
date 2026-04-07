@@ -1,97 +1,111 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "FalkorDB Documentation"
+description: "The fastest way to your knowledge — a high-performance graph database with OpenCypher support and GraphRAG capabilities for enterprise GenAI applications."
 ---
 
-## Setting up
+FalkorDB is a scalable graph database built for developers working with complex, interconnected data. It supports the OpenCypher query language with proprietary extensions, and provides native GraphRAG capabilities for AI applications.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get FalkorDB running locally with Docker and execute your first graph queries in minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Cypher Reference" icon="code" href="/cypher/overview">
+    Complete reference for OpenCypher clauses, functions, procedures, and indexing.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Graph Algorithms" icon="diagram-project" href="/algorithms/overview">
+    Built-in algorithms for pathfinding, centrality measures, and community detection.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Command Reference" icon="terminal" href="/commands/overview">
+    All GRAPH.* commands for querying, managing, and configuring FalkorDB.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Choose your path
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="Graph Database" icon="database" href="/introduction">
+    Use FalkorDB as a property graph database with OpenCypher support for your applications.
+  </Card>
+  <Card title="GraphRAG & GenAI" icon="brain" href="/genai/graphrag-sdk">
+    Build accurate, graph-powered retrieval-augmented generation for enterprise AI systems.
+  </Card>
+  <Card title="Agentic Memory" icon="robot" href="/genai/agentic-memory">
+    Add persistent, contextual memory to AI agents using Graphiti, Cognee, and Mem0.
+  </Card>
+  <Card title="FalkorDB Cloud" icon="cloud" href="/cloud/overview">
+    Managed cloud DBaaS with Free, Startup, Pro, and Enterprise tiers.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Get started in three steps
 
-## Need inspiration?
+<Steps>
+  <Step title="Run FalkorDB with Docker">
+    Launch a FalkorDB instance locally using Docker:
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+    ```bash
+    docker run -p 6379:6379 -p 3000:3000 -it --rm falkordb/falkordb:latest
+    ```
+
+    Access the browser UI at `http://localhost:3000` and connect via port `6379`.
+  </Step>
+  <Step title="Install a client library">
+    Install the FalkorDB client for your language:
+
+    <CodeGroup>
+      ```bash Python
+      pip install falkordb
+      ```
+      ```bash JavaScript
+      npm install falkordb
+      ```
+      ```bash Java
+      # Add to pom.xml: com.falkordb:jfalkordb:0.4.0
+      ```
+      ```bash Rust
+      cargo add falkordb
+      ```
+    </CodeGroup>
+  </Step>
+  <Step title="Create your first graph">
+    Connect and run your first Cypher query:
+
+    ```python
+    from falkordb import FalkorDB
+
+    db = FalkorDB(host='localhost', port=6379)
+    g = db.select_graph('MotoGP')
+
+    g.query("""CREATE
+               (:Rider {name:'Valentino Rossi'})-[:rides]->(:Team {name:'Yamaha'}),
+               (:Rider {name:'Dani Pedrosa'})-[:rides]->(:Team {name:'Honda'})""")
+
+    res = g.query("MATCH (r:Rider)-[:rides]->(t:Team) RETURN r.name, t.name")
+    for row in res.result_set:
+        print(row[0], "rides for", row[1])
+    ```
+  </Step>
+</Steps>
+
+## Key features
+
+<CardGroup cols={3}>
+  <Card title="OpenCypher" icon="circle-nodes">
+    Full OpenCypher support with proprietary extensions for advanced graph operations.
+  </Card>
+  <Card title="Vector Search" icon="magnifying-glass">
+    Full-text, vector similarity, and range indexing for efficient hybrid queries.
+  </Card>
+  <Card title="Graph Algorithms" icon="sitemap">
+    Built-in PageRank, BFS, shortest paths, community detection, and more.
+  </Card>
+  <Card title="User-Defined Functions" icon="puzzle-piece">
+    Extend FalkorDB with custom JavaScript UDFs registered directly in the database.
+  </Card>
+  <Card title="High Availability" icon="shield-check">
+    Replication, clustering, and Kubernetes support for production deployments.
+  </Card>
+  <Card title="Multi-Protocol" icon="plug">
+    Supports RESP and Bolt protocols for flexible client connectivity.
+  </Card>
+</CardGroup>

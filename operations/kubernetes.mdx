@@ -1,0 +1,529 @@
+---
+title: 'Kubernetes'
+description: 'Deploy FalkorDB on Kubernetes using Helm charts or the KubeBlocks operator. Covers Sentinel and cluster topologies, Day-2 operations, backup, restore, and monitoring.'
+---
+
+FalkorDB can be deployed on Kubernetes in two ways:
+
+- **Helm charts** — Use the Bitnami Redis Helm chart with the FalkorDB image, in either Sentinel (high availability) or cluster (sharded) mode
+- **KubeBlocks** — A Kubernetes operator that manages FalkorDB with automated Day-2 operations including scaling, backup, restore, and monitoring
+
+<Tabs>
+  <Tab title="Helm charts">
+
+## Prerequisites
+
+- Helm installed on your cluster — [Installation guide](https://helm.sh/docs/intro/install/)
+
+## Step 1: Create a values.yaml file
+
+```yaml
+global:
+  security:
+    # Required to run the FalkorDB image
+    allowInsecureImages: true
+
+image:
+  registry: docker.io
+  repository: falkordb/falkordb
+  tag: "latest"
+
+master:
+  extraFlags:
+  - "--loadmodule /var/lib/falkordb/bin/falkordb.so"
+
+replica:
+  extraFlags:
+  - "--loadmodule /var/lib/falkordb/bin/falkordb.so"
+```
+
+## Step 2: Install FalkorDB
+
+<Tabs>
+  <Tab title="Sentinel (recommended)">
+
+Sentinel provides automatic failover and high availability.
+
+```bash
+helm install -f values.yaml my-falkordb oci://registry-1.docker.io/bitnamicharts/redis
+```
+
+After installation, Helm prints connection instructions including the service name and credentials.
+
+  </Tab>
+  <Tab title="Redis Cluster">
+
+Cluster mode provides horizontal scalability with sharding across 6 nodes (3 primaries + 3 replicas by default).
+
+Create a cluster-specific `values.yaml`:
+
+```yaml
+global:
+  security:
+    allowInsecureImages: true
+
+image:
+  repository: bitnamilegacy/redis-cluster
+  tag: 8.2.1-debian-12-r0
+
+redis:
+  extraVolumes:
+    - name: falkordbmodule
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: falkordbmodule
+      mountPath: /falkordbmodule/
+  initContainers:
+    - name: falkordb-module-preload
+      image: falkordb/falkordb-server:latest
+      command: ['/bin/sh', '-c', 'cp /var/lib/falkordb/bin/falkordb.so /falkordbmodule/']
+      volumeMounts:
+        - name: falkordbmodule
+          mountPath: /falkordbmodule/
+  configmap: |-
+    loadmodule /falkordbmodule/falkordb.so
+```
+
+```bash
+helm upgrade falkordb oci://registry-1.docker.io/bitnamicharts/redis-cluster \
+  --values values.yaml --install
+```
+
+  </Tab>
+</Tabs>
+
+## Step 3: Retrieve the password
+
+```bash
+export REDIS_PASSWORD=$(kubectl get secret --namespace default my-falkordb-redis \
+  -o jsonpath="{.data.redis-password}" | base64 -d)
+```
+
+## Step 4: Forward the port
+
+In a separate terminal:
+
+```bash
+kubectl port-forward --namespace default svc/my-falkordb-redis-master 6379:6379
+```
+
+## Step 5: Connect and run a query
+
+```bash
+REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -h 127.0.0.1 -p 6379
+```
+
+```cypher
+GRAPH.QUERY mygraph "UNWIND range(1, 10) AS i RETURN i"
+```
+
+  </Tab>
+  <Tab title="KubeBlocks">
+
+[KubeBlocks](https://kubeblocks.io) is an open-source Kubernetes operator that simplifies deploying and managing stateful workloads including FalkorDB. It provides unified management, automated Day-2 operations, and multiple deployment topologies.
+
+## Prerequisites
+
+- Kubernetes >= v1.21
+- `kubectl` and `helm` installed
+
+## Installing KubeBlocks
+
+```bash
+helm repo add kubeblocks https://apecloud.github.io/helm-charts
+helm repo update
+
+helm install kubeblocks kubeblocks/kubeblocks \
+  --namespace kb-system --create-namespace
+```
+
+Wait for KubeBlocks to be ready:
+
+```bash
+kubectl get pods -n kb-system
+```
+
+## Install the FalkorDB addon
+
+<Tabs>
+  <Tab title="kbcli (recommended)">
+
+```bash
+# Install kbcli
+curl -fsSL https://kubeblocks.io/installer/install_cli.sh | bash
+
+# Install the FalkorDB addon
+kbcli addon install falkordb
+
+# Verify
+kbcli addon list | grep falkordb
+```
+
+  </Tab>
+  <Tab title="Helm">
+
+```bash
+helm repo add kubeblocks-addons https://apecloud.github.io/helm-charts
+helm repo update
+
+helm install falkordb-addon kubeblocks-addons/falkordb
+```
+
+  </Tab>
+</Tabs>
+
+Create a namespace for your instances:
+
+```bash
+kubectl create namespace demo
+```
+
+## Deployment topologies
+
+KubeBlocks supports three topologies for FalkorDB.
+
+<Tabs>
+  <Tab title="Standalone">
+
+Ideal for development, testing, or small workloads.
+
+```yaml
+apiVersion: apps.kubeblocks.io/v1
+kind: Cluster
+metadata:
+  name: falkordb-standalone
+  namespace: demo
+spec:
+  terminationPolicy: Delete
+  clusterDef: falkordb
+  topology: standalone
+  componentSpecs:
+  - name: falkordb
+    replicas: 1
+    resources:
+      limits:
+        cpu: "0.5"
+        memory: "0.5Gi"
+      requests:
+        cpu: "0.5"
+        memory: "0.5Gi"
+    volumeClaimTemplates:
+    - name: data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi
+```
+
+```bash
+kubectl apply -f falkordb-standalone.yaml
+kubectl get cluster -n demo falkordb-standalone
+```
+
+  </Tab>
+  <Tab title="Replication (recommended)">
+
+High availability with primary/secondary nodes and Redis Sentinel for automatic failover. Requires at least 3 Sentinel replicas for quorum-based failover.
+
+```yaml
+apiVersion: apps.kubeblocks.io/v1
+kind: Cluster
+metadata:
+  name: falkordb-replication
+  namespace: demo
+spec:
+  terminationPolicy: Delete
+  clusterDef: falkordb
+  topology: replication
+  componentSpecs:
+  - name: falkordb
+    serviceVersion: "4.12.5"
+    disableExporter: false
+    replicas: 2
+    resources:
+      limits:
+        cpu: "0.5"
+        memory: "0.5Gi"
+      requests:
+        cpu: "0.5"
+        memory: "0.5Gi"
+    volumeClaimTemplates:
+    - name: data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi
+  - name: falkordb-sent
+    serviceVersion: "4.12.5"
+    replicas: 3
+    resources:
+      limits:
+        cpu: "0.5"
+        memory: "0.5Gi"
+      requests:
+        cpu: "0.5"
+        memory: "0.5Gi"
+    volumeClaimTemplates:
+    - name: data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi
+```
+
+```bash
+kubectl apply -f falkordb-replication.yaml
+
+# Verify pod roles
+kubectl get pods -n demo \
+  -l app.kubernetes.io/instance=falkordb-replication,apps.kubeblocks.io/component-name=falkordb \
+  -L kubeblocks.io/role
+```
+
+Expected: one pod with role `primary` and one or more with `secondary`.
+
+  </Tab>
+  <Tab title="Sharding">
+
+Distributes data across 3 shards with 2 replicas each (1 primary + 1 secondary per shard).
+
+```yaml
+apiVersion: apps.kubeblocks.io/v1
+kind: Cluster
+metadata:
+  name: falkordb-sharding
+  namespace: demo
+spec:
+  terminationPolicy: Delete
+  clusterDef: falkordb
+  topology: sharding
+  shardings:
+  - name: shard
+    shards: 3
+    template:
+      name: falkordb
+      componentDef: falkordb-cluster-4
+      replicas: 2
+      serviceVersion: "4.12.5"
+      resources:
+        limits:
+          cpu: "0.5"
+          memory: "0.5Gi"
+        requests:
+          cpu: "0.5"
+          memory: "0.5Gi"
+      volumeClaimTemplates:
+      - name: data
+        spec:
+          accessModes:
+          - ReadWriteOnce
+          resources:
+            requests:
+              storage: 20Gi
+```
+
+```bash
+kubectl apply -f falkordb-sharding.yaml
+```
+
+  </Tab>
+</Tabs>
+
+## Connecting to FalkorDB
+
+```bash
+# Get the password
+kubectl get secret -n demo falkordb-replication-conn-credential \
+  -o jsonpath='{.data.password}' | base64 -d
+
+# Port-forward (standalone)
+kubectl port-forward -n demo svc/falkordb-standalone-falkordb 6379:6379
+
+# Port-forward (replication)
+kubectl port-forward -n demo svc/falkordb-replication-falkordb 6379:6379
+
+# Connect
+redis-cli -h 127.0.0.1 -p 6379 -a <your-password>
+```
+
+## Day-2 operations
+
+### Horizontal scaling
+
+```yaml
+apiVersion: operations.kubeblocks.io/v1alpha1
+kind: OpsRequest
+metadata:
+  name: falkordb-scale-out
+  namespace: demo
+spec:
+  clusterName: falkordb-replication
+  type: HorizontalScaling
+  horizontalScaling:
+  - componentName: falkordb
+    scaleOut:
+      replicaChanges: 1
+```
+
+Or patch directly:
+
+```bash
+kubectl patch cluster -n demo falkordb-replication \
+  --type merge \
+  -p '{"spec":{"componentSpecs":[{"name":"falkordb","replicas":3}]}}'
+```
+
+### Vertical scaling
+
+```yaml
+apiVersion: operations.kubeblocks.io/v1alpha1
+kind: OpsRequest
+metadata:
+  name: falkordb-vertical-scale
+  namespace: demo
+spec:
+  clusterName: falkordb-replication
+  type: VerticalScaling
+  verticalScaling:
+  - componentName: falkordb
+    requests:
+      cpu: "1"
+      memory: "2Gi"
+    limits:
+      cpu: "2"
+      memory: "4Gi"
+```
+
+### Volume expansion
+
+```yaml
+apiVersion: operations.kubeblocks.io/v1alpha1
+kind: OpsRequest
+metadata:
+  name: falkordb-volume-expand
+  namespace: demo
+spec:
+  clusterName: falkordb-replication
+  type: VolumeExpansion
+  volumeExpansion:
+  - componentName: falkordb
+    volumeClaimTemplates:
+    - name: data
+      storage: 30Gi
+```
+
+### Stop and start
+
+```bash
+# Stop (retains storage)
+kubectl patch cluster -n demo falkordb-replication \
+  --type merge \
+  -p '{"spec":{"componentSpecs":[{"name":"falkordb","stop":true},{"name":"falkordb-sent","stop":true}]}}'
+
+# Start
+kubectl patch cluster -n demo falkordb-replication \
+  --type merge \
+  -p '{"spec":{"componentSpecs":[{"name":"falkordb","stop":false},{"name":"falkordb-sent","stop":false}]}}'
+```
+
+## Backup and restore
+
+### Create a backup
+
+```yaml
+apiVersion: dataprotection.kubeblocks.io/v1alpha1
+kind: Backup
+metadata:
+  name: falkordb-backup
+  namespace: demo
+spec:
+  backupPolicyName: falkordb-replication-falkordb-backup-policy
+  backupMethod: datafile
+```
+
+```bash
+kubectl apply -f backup.yaml
+kubectl get backup -n demo falkordb-backup
+```
+
+### Restore from backup
+
+```yaml
+apiVersion: apps.kubeblocks.io/v1
+kind: Cluster
+metadata:
+  name: falkordb-restored
+  namespace: demo
+  annotations:
+    kubeblocks.io/restore-from-backup: '{"falkordb":{"name":"falkordb-backup","namespace":"demo"}}'
+spec:
+  clusterDef: falkordb
+  topology: replication
+  componentSpecs:
+  - name: falkordb
+    serviceVersion: "4.12.5"
+    replicas: 2
+    resources:
+      limits:
+        cpu: "0.5"
+        memory: "0.5Gi"
+      requests:
+        cpu: "0.5"
+        memory: "0.5Gi"
+    volumeClaimTemplates:
+    - name: data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi
+```
+
+## Monitoring with Prometheus
+
+Enable the metrics exporter when creating the cluster (`disableExporter: false`), then create a PodMonitor:
+
+```yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: falkordb-replication-pod-monitor
+  namespace: demo
+  labels:
+    app.kubernetes.io/instance: falkordb-replication
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: falkordb-replication
+      apps.kubeblocks.io/component-name: falkordb
+  podMetricsEndpoints:
+  - port: http-metrics
+    path: /metrics
+    scheme: http
+```
+
+```bash
+kubectl apply -f pod-monitor.yaml
+```
+
+## Delete a cluster
+
+```bash
+# Change policy to allow full deletion
+kubectl patch cluster -n demo falkordb-replication \
+  -p '{"spec":{"terminationPolicy":"WipeOut"}}' --type="merge"
+
+kubectl delete cluster -n demo falkordb-replication
+```
+
+<Warning>`WipeOut` deletes all data including backups. Use `Delete` policy to retain backups when removing the cluster.</Warning>
+
+  </Tab>
+</Tabs>

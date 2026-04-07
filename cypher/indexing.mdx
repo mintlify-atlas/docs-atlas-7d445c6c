@@ -1,0 +1,321 @@
+---
+title: "Indexing"
+description: "How to create, use, and manage range, full-text, and vector similarity indexes in FalkorDB to accelerate graph queries."
+---
+
+FalkorDB supports three index types, each designed for a different query pattern. Once created, indexes are used automatically by the query planner when applicable.
+
+<Tabs>
+
+<Tab title="Range index">
+
+Range indexes support single-property lookups and range queries on node labels and relationship types. Supported data types are strings, numerics, geospatial points, and scalar arrays.
+
+### Create a node index
+
+```cypher
+CREATE INDEX FOR (p:Person) ON (p.age)
+```
+
+Legacy syntax (also supported):
+
+```cypher
+CREATE INDEX ON :Person(age)
+```
+
+### Create a relationship index
+
+```cypher
+CREATE INDEX FOR ()-[f:FOLLOW]-() ON (f.created_at)
+```
+
+### Verify index usage with GRAPH.EXPLAIN
+
+After creating the index, `GRAPH.EXPLAIN` will show an `Index Scan` instead of a `Label Scan`:
+
+```cypher
+MATCH (p:Person) WHERE p.age > 80 RETURN p
+```
+
+```
+Results
+    Project
+        Index Scan | (p:Person)
+```
+
+For relationships:
+
+```
+Results
+    Project
+        Edge By Index Scan | [f:FOLLOW]
+            Node By Index Scan | (p:Person)
+```
+
+### Geospatial queries
+
+```cypher
+WITH point({latitude: 41.4045886, longitude: -75.6969532}) AS scranton
+MATCH (e:Employer)
+WHERE distance(e.location, scranton) < 5000
+RETURN e
+```
+
+<Note>
+Geospatial indexes are only leveraged with `<` and `<=` filters. Nodes outside the given radius fall back to conventional traversal.
+</Note>
+
+### Array property indexing
+
+```cypher
+CREATE (:Person {samples: [-21, 30.5, 0, 90, 3.14]})
+CREATE INDEX FOR (p:Person) ON (p.samples)
+MATCH (p:Person) WHERE 90 IN p.samples RETURN p
+```
+
+Complex types such as nested arrays, maps, and vectors are not supported for range indexing.
+
+### Drop a node index
+
+```cypher
+DROP INDEX ON :Person(age)
+```
+
+### Drop a relationship index
+
+```cypher
+DROP INDEX ON :FOLLOW(created_at)
+```
+
+### List all indexes
+
+```cypher
+CALL db.indexes()
+```
+
+</Tab>
+
+<Tab title="Full-text index">
+
+Full-text indexes leverage RediSearch to provide text search with stemming, stopwords, phonetic matching, and TF-IDF scoring.
+
+### Create a full-text node index
+
+```cypher
+CALL db.idx.fulltext.createNodeIndex('Movie', 'title')
+```
+
+Multiple properties:
+
+```cypher
+CALL db.idx.fulltext.createNodeIndex('Person', 'firstName', 'lastName')
+```
+
+With language and stopwords:
+
+```cypher
+CALL db.idx.fulltext.createNodeIndex(
+  {label: 'Movie', language: 'German', stopwords: ['a', 'ab']},
+  'title'
+)
+```
+
+With phonetic search (Double Metaphone for English):
+
+```cypher
+CALL db.idx.fulltext.createNodeIndex('Movie', {field: 'title', phonetic: 'dm:en'})
+```
+
+### Query the full-text index
+
+Basic word search:
+
+```cypher
+CALL db.idx.fulltext.queryNodes('Movie', 'Book') YIELD node
+RETURN node.title
+```
+
+**Prefix matching** (autocomplete):
+
+```cypher
+CALL db.idx.fulltext.queryNodes('Movie', 'Jun*') YIELD node
+RETURN node.title
+```
+
+**Fuzzy matching** (allow 1 character difference):
+
+```cypher
+CALL db.idx.fulltext.queryNodes('Movie', '%Jangle%1') YIELD node
+RETURN node.title
+```
+
+**Boolean operators:**
+
+```cypher
+-- AND (space between terms)
+CALL db.idx.fulltext.queryNodes('Movie', 'Jungle Book') YIELD node RETURN node.title
+
+-- OR (pipe)
+CALL db.idx.fulltext.queryNodes('Movie', 'Jungle|Forest') YIELD node RETURN node.title
+
+-- NOT (dash prefix)
+CALL db.idx.fulltext.queryNodes('Movie', 'Book -Jungle') YIELD node RETURN node.title
+```
+
+### Retrieve relevance scores
+
+Full-text queries also yield a TF-IDF `score`:
+
+```cypher
+CALL db.idx.fulltext.queryNodes('Node', 'hello world') YIELD node, score
+RETURN score, node.val
+```
+
+### Combine with other clauses
+
+```cypher
+CALL db.idx.fulltext.queryNodes('Movie', 'Book') YIELD node AS m
+WHERE m.genre = 'Adventure'
+RETURN m ORDER BY m.rating
+```
+
+### Create a full-text index on relationships
+
+```cypher
+CREATE FULLTEXT INDEX FOR ()-[m:Manager]-() ON (m.name)
+```
+
+Query relationship full-text index:
+
+```cypher
+CALL db.idx.fulltext.queryRelationships('Manager', 'Charlie Munger')
+YIELD relationship
+RETURN relationship.name
+```
+
+### Drop a full-text node index
+
+```cypher
+CALL db.idx.fulltext.drop('Movie')
+```
+
+### Drop a full-text relationship index
+
+```cypher
+DROP FULLTEXT INDEX FOR ()-[m:Manager]-() ON (m.name)
+```
+
+</Tab>
+
+<Tab title="Vector index">
+
+Vector indexes enable approximate nearest-neighbor (ANN) similarity search over vector embeddings stored as node or relationship properties. They use an HNSW (Hierarchical Navigable Small World) data structure.
+
+### Create a vector node index
+
+```cypher
+CREATE VECTOR INDEX FOR (p:Product) ON (p.description)
+OPTIONS {dimension: 128, similarityFunction: 'euclidean'}
+```
+
+With all HNSW options:
+
+```cypher
+CREATE VECTOR INDEX FOR (p:Product) ON (p.embedding)
+OPTIONS {
+  dimension: 768,
+  similarityFunction: 'cosine',
+  M: 32,
+  efConstruction: 200,
+  efRuntime: 10
+}
+```
+
+### Create a vector relationship index
+
+```cypher
+CREATE VECTOR INDEX FOR ()-[e:Call]->() ON (e.summary)
+OPTIONS {dimension: 128, similarityFunction: 'euclidean'}
+```
+
+### Index options
+
+| Option | Required | Default | Description |
+|--------|----------|---------|-------------|
+| `dimension` | Yes | — | Vector length; must match all stored vectors |
+| `similarityFunction` | Yes | — | `'euclidean'` or `'cosine'` |
+| `M` | No | 16 | Max connections per node in the HNSW graph (12–48 recommended) |
+| `efConstruction` | No | 200 | Candidates evaluated during index build (100–400 recommended) |
+| `efRuntime` | No | 10 | Candidates evaluated during search; higher improves recall |
+
+### Insert vectors
+
+Use `vecf32()` to create a vector value:
+
+```cypher
+CREATE (p:Product {description: vecf32([2.1, 0.82, 1.3])})
+```
+
+### Query the vector index
+
+```cypher
+CALL db.idx.vector.queryNodes(
+  'Product',
+  'description',
+  10,
+  vecf32([2.1, 0.82, 1.3])
+) YIELD node, score
+RETURN node.name, score
+ORDER BY score
+```
+
+For relationships:
+
+```cypher
+CALL db.idx.vector.queryRelationships(
+  'Call',
+  'summary',
+  5,
+  vecf32([0.1, 0.9, 0.4])
+) YIELD relationship, score
+RETURN relationship, score
+```
+
+### End-to-end example
+
+```cypher
+-- Create index
+CREATE VECTOR INDEX FOR (p:Product) ON (p.embedding)
+OPTIONS {dimension: 768, similarityFunction: 'cosine', M: 32, efConstruction: 200}
+
+-- Insert a product with an embedding
+CREATE (p:Product {name: 'Laptop', embedding: vecf32([0.1, 0.2, 0.3])})
+
+-- Search for similar products
+CALL db.idx.vector.queryNodes('Product', 'embedding', 5, vecf32([0.15, 0.18, 0.28]))
+YIELD node, score
+RETURN node.name, score
+ORDER BY score DESC
+```
+
+### Drop a vector index
+
+```cypher
+DROP VECTOR INDEX FOR (p:Product) ON (p.description)
+```
+
+### List all indexes
+
+```cypher
+CALL db.indexes()
+```
+
+Vector indexes appear with type `VECTOR` and include dimension and similarity function in the options field.
+
+<Warning>
+Vector indexes are memory-intensive. A 1M-vector index with 768 dimensions (float32) requires approximately 3 GB of memory. Monitor memory usage carefully on large datasets.
+</Warning>
+
+</Tab>
+
+</Tabs>

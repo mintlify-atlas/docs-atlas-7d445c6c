@@ -1,0 +1,90 @@
+---
+title: "Cypher overview"
+description: "Introduction to the Cypher query language in FalkorDB — the property graph model, query structure, and navigation to all reference sections."
+---
+
+Cypher is a declarative graph query language designed for working with property graphs. FalkorDB implements an extended subset of the [OpenCypher](https://opencypher.org) specification, with additional functions and capabilities for high-performance graph operations.
+
+## Property graph model
+
+FalkorDB stores data as a property graph. The core building blocks are:
+
+| Entity | Notation | Description |
+|--------|----------|-------------|
+| Node | `(n)` | A discrete entity such as a person, product, or event |
+| Relationship | `-[r]->` | A directed connection between two nodes |
+| Label | `:Person` | A type tag applied to a node |
+| Relationship type | `:KNOWS` | The type of a relationship |
+| Property | `{name: 'Alice'}` | A key-value attribute on a node or relationship |
+
+### Nodes
+
+Nodes are represented by parentheses. They can carry one or more labels and any number of properties:
+
+```cypher
+(alice:Person {name: 'Alice', age: 30})
+```
+
+### Relationships
+
+Relationships connect two nodes and always have a direction and a type:
+
+```cypher
+(alice:Person)-[:KNOWS {since: 2020}]->(bob:Person)
+```
+
+### Properties
+
+Properties are key-value pairs attached to nodes or relationships. Supported types include strings, integers, floats, booleans, lists, and geospatial points.
+
+## Basic query structure
+
+A Cypher query is composed of one or more clauses that are evaluated in order:
+
+```cypher
+MATCH (a:Actor)-[:ACT]->(m:Movie {title: 'The Matrix'})
+WHERE a.age > 30
+RETURN a.name, m.title
+ORDER BY a.name
+LIMIT 10
+```
+
+The general pattern is:
+
+1. **Read** — find data with `MATCH` or `OPTIONAL MATCH`
+2. **Filter** — narrow results with `WHERE`
+3. **Transform** — reshape or aggregate with `WITH`
+4. **Write** — modify the graph with `CREATE`, `MERGE`, `SET`, `DELETE`, or `REMOVE`
+5. **Return** — emit results with `RETURN`
+
+## Query parameters
+
+Parameters make queries reusable and protect against injection:
+
+```cypher
+CYPHER name_param = "Alice" age_param = 30
+MATCH (p:Person {name: $name_param, age: $age_param})
+RETURN p
+```
+
+Each FalkorDB client library provides a language-appropriate API for passing parameters.
+
+## Reference sections
+
+<CardGroup cols={2}>
+  <Card title="Clauses" icon="list" href="/cypher/clauses">
+    Complete reference for all Cypher clauses: MATCH, CREATE, MERGE, DELETE, SET, WITH, UNION, UNWIND, FOREACH, CALL, and more.
+  </Card>
+  <Card title="Functions" icon="function" href="/cypher/functions">
+    Built-in functions grouped by category: scalar, aggregating, list, mathematical, string, path, vector, and more.
+  </Card>
+  <Card title="Procedures" icon="gear" href="/cypher/procedures">
+    Built-in procedures callable with CALL and YIELD: db.labels, db.indexes, full-text search, vector search, and graph algorithms.
+  </Card>
+  <Card title="Indexing" icon="database" href="/cypher/indexing">
+    How to create and use range, full-text, and vector similarity indexes to accelerate queries.
+  </Card>
+  <Card title="Known limitations" icon="triangle-exclamation" href="/cypher/known-limitations">
+    Differences from standard OpenCypher and current behavioral limitations to be aware of.
+  </Card>
+</CardGroup>

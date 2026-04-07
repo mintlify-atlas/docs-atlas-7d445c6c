@@ -1,0 +1,333 @@
+---
+title: "Query commands"
+description: "Execute Cypher queries, inspect execution plans, and monitor slow queries with GRAPH.QUERY, GRAPH.RO_QUERY, GRAPH.EXPLAIN, GRAPH.PROFILE, and GRAPH.SLOWLOG."
+---
+
+## GRAPH.QUERY
+
+Executes the given query against a specified graph.
+
+**Syntax**
+
+```bash
+GRAPH.QUERY graph_name "query" [timeout]
+```
+
+**Returns:** Result set
+
+<ParamField path="graph_name" type="string" required>
+  The key name of the graph to query.
+</ParamField>
+
+<ParamField path="query" type="string" required>
+  A Cypher query string.
+</ParamField>
+
+<ParamField path="timeout" type="integer">
+  Optional query timeout in milliseconds. Overrides the server-level `TIMEOUT` configuration for this query.
+</ParamField>
+
+### Standard query
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.QUERY us_government "MATCH (p:president)-[:born]->(:state {name:'Hawaii'}) RETURN p"
+```
+
+```python python
+graph.query("MATCH (p:president)-[:born]->(:state {name:'Hawaii'}) RETURN p")
+```
+
+```javascript javascript
+const result = await graph.query("MATCH (p:president)-[:born]->(:state {name:'Hawaii'}) RETURN p");
+console.log(result);
+```
+
+</CodeGroup>
+
+### Parameterized query
+
+Execution plans for both regular and parameterized queries are cached (up to `CACHE_SIZE` unique queries). Use parameterized queries when executing many queries with the same pattern but different constant values.
+
+**Syntax**
+
+```bash
+GRAPH.QUERY graph_name "CYPHER param=val [param=val ...] query"
+```
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.QUERY us_government "CYPHER state_name='Hawaii' MATCH (p:president)-[:born]->(:state {name:$state_name}) RETURN p"
+```
+
+```python python
+graph.query(
+  "MATCH (p:president)-[:born]->(:state {name:$state_name}) RETURN p",
+  {'state_name': 'Hawaii'}
+)
+```
+
+```javascript javascript
+const result = await graph.query(
+  "MATCH (p:president)-[:born]->(:state {name:$state_name}) RETURN p",
+  { params: { state_name: "Hawaii" } }
+);
+console.log(result);
+```
+
+</CodeGroup>
+
+<Note>
+The query language is based on [Cypher](http://www.opencypher.org/). See the Cypher documentation for the full syntax reference.
+</Note>
+
+---
+
+## GRAPH.RO_QUERY
+
+Executes a read-only Cypher query against a specified graph. If a write query is submitted, the command returns an error.
+
+**Syntax**
+
+```bash
+GRAPH.RO_QUERY graph_name "query" [timeout]
+```
+
+**Returns:** Result set, or an error if a write query was given.
+
+<ParamField path="graph_name" type="string" required>
+  The key name of the graph to query.
+</ParamField>
+
+<ParamField path="query" type="string" required>
+  A read-only Cypher query string. Write clauses such as `CREATE`, `SET`, `DELETE`, and `MERGE` are not permitted.
+</ParamField>
+
+<ParamField path="timeout" type="integer">
+  Optional query timeout in milliseconds.
+</ParamField>
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.RO_QUERY us_government "MATCH (p:president)-[:born]->(:state {name:'Hawaii'}) RETURN p"
+```
+
+```python python
+graph.ro_query("MATCH (p:president)-[:born]->(:state {name:'Hawaii'}) RETURN p")
+```
+
+```javascript javascript
+const result = await graph.ro_query("MATCH (p:president)-[:born]->(:state {name:'Hawaii'}) RETURN p");
+console.log(result);
+```
+
+</CodeGroup>
+
+<Tip>
+Use `GRAPH.RO_QUERY` for read operations on replica nodes, or any time you want to enforce that a query cannot modify the graph.
+</Tip>
+
+---
+
+## GRAPH.EXPLAIN
+
+Constructs a query execution plan but does not run it. Use this command to understand how FalkorDB will execute a query before running it.
+
+**Syntax**
+
+```bash
+GRAPH.EXPLAIN graph_name "query"
+```
+
+**Returns:** String representation of the query execution plan.
+
+<ParamField path="graph_name" type="string" required>
+  The key name of the graph.
+</ParamField>
+
+<ParamField path="query" type="string" required>
+  The Cypher query to explain.
+</ParamField>
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.EXPLAIN us_government "MATCH (p:President)-[:BORN]->(h:State {name:'Hawaii'}) RETURN p"
+```
+
+```python python
+from falkordb import FalkorDB
+client = FalkorDB()
+graph = client.select_graph('us_government')
+query = "MATCH (p:President)-[:BORN]->(h:State {name:'Hawaii'}) RETURN p"
+result = graph.explain(query)
+print(result)
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const client = await FalkorDB.connect();
+const graph = client.selectGraph('us_government');
+const query = "MATCH (p:President)-[:BORN]->(h:State {name:'Hawaii'}) RETURN p";
+const result = await graph.explain(query);
+console.log(result);
+```
+
+</CodeGroup>
+
+---
+
+## GRAPH.PROFILE
+
+Executes a query and produces an execution plan augmented with metrics for each operation. Unlike `GRAPH.EXPLAIN`, `GRAPH.PROFILE` actually runs the query — including any write operations — but does not return query results.
+
+**Syntax**
+
+```bash
+GRAPH.PROFILE graph_name "query"
+```
+
+**Returns:** String representation of the execution plan, annotated with the number of records produced and time spent in each operation.
+
+<ParamField path="graph_name" type="string" required>
+  The key name of the graph.
+</ParamField>
+
+<ParamField path="query" type="string" required>
+  The Cypher query to profile.
+</ParamField>
+
+<Warning>
+`GRAPH.PROFILE` executes the query in full. Write queries will modify the graph. Results from `RETURN` clauses are discarded.
+</Warning>
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.PROFILE imdb \
+"MATCH (actor_a:Actor)-[:ACT]->(:Movie)<-[:ACT]-(actor_b:Actor)
+WHERE actor_a <> actor_b
+CREATE (actor_a)-[:COSTARRED_WITH]->(actor_b)"
+1) "Create | Records produced: 11208, Execution time: 168.208661 ms"
+2) "    Filter | Records produced: 11208, Execution time: 1.250565 ms"
+3) "        Conditional Traverse | Records produced: 12506, Execution time: 7.705860 ms"
+4) "            Node By Label Scan | (actor_a:Actor) | Records produced: 1317, Execution time: 0.104346 ms"
+```
+
+```python python
+from falkordb import FalkorDB
+client = FalkorDB()
+graph = client.select_graph('imdb')
+query = '''\
+MATCH (actor_a:Actor)-[:ACT]->(:Movie)<-[:ACT]-(actor_b:Actor)
+WHERE actor_a <> actor_b
+CREATE (actor_a)-[:COSTARRED_WITH]->(actor_b)
+'''
+result = graph.profile(query)
+for line in result:
+    print(line)
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const client = await FalkorDB.connect();
+const graph = client.selectGraph('imdb');
+const query = `\
+MATCH (actor_a:Actor)-[:ACT]->(:Movie)<-[:ACT]-(actor_b:Actor)
+WHERE actor_a <> actor_b
+CREATE (actor_a)-[:COSTARRED_WITH]->(actor_b)
+`;
+const result = await graph.profile(query);
+result.forEach(line => console.log(line));
+```
+
+</CodeGroup>
+
+---
+
+## GRAPH.SLOWLOG
+
+Returns a list containing up to 10 of the slowest queries issued against the given graph.
+
+Each entry in the list contains:
+1. Unix timestamp when the log entry was recorded
+2. The command issued (e.g. `GRAPH.QUERY`)
+3. The query string
+4. Execution time in milliseconds
+
+**Syntax**
+
+```bash
+GRAPH.SLOWLOG graph_name [RESET]
+```
+
+<ParamField path="graph_name" type="string" required>
+  The key name of the graph.
+</ParamField>
+
+<ParamField path="RESET" type="keyword">
+  When provided, clears the slow query log. The data is permanently discarded.
+</ParamField>
+
+### Get the slow query log
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.SLOWLOG graph_id
+```
+
+```python python
+from falkordb import FalkorDB
+db = FalkorDB(host='localhost', port=6379)
+graph = db.select_graph('graph_id')
+slowlog = graph.slowlog()
+print(slowlog)
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const db = await FalkorDB.connect({
+  socket: { host: 'localhost', port: 6379 }
+});
+const graph = db.selectGraph('graph_id');
+const slowlog = await graph.slowLog();
+console.log(slowlog);
+```
+
+</CodeGroup>
+
+**Sample output**
+
+```bash
+GRAPH.SLOWLOG graph_id
+ 1) 1) "1581932396"
+    2) "GRAPH.QUERY"
+    3) "MATCH (a:Person)-[:FRIEND]->(e) RETURN e.name"
+    4) "0.831"
+ 2) 1) "1581932396"
+    2) "GRAPH.QUERY"
+    3) "MATCH (me:Person)-[:FRIEND]->(:Person)-[:FRIEND]->(fof:Person) RETURN fof.name"
+    4) "0.288"
+```
+
+### Reset the slow query log
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.SLOWLOG graph_id RESET
+```
+
+```python python
+graph.slowlog_reset()
+```
+
+</CodeGroup>
+
+<Warning>
+Once the slow log is cleared, the information is lost permanently.
+</Warning>

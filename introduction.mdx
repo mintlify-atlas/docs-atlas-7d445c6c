@@ -1,0 +1,82 @@
+---
+title: "Introduction"
+description: "FalkorDB is a high-performance graph database with OpenCypher support and native GraphRAG capabilities for enterprise GenAI applications."
+---
+
+## What is FalkorDB?
+
+FalkorDB delivers an accurate, multi-tenant RAG solution powered by a low-latency, scalable graph database. It is purpose-built for development teams working with complex, interconnected data—whether structured or unstructured—in real-time or interactive user environments.
+
+FalkorDB supports the OpenCypher query language with proprietary enhancements that streamline interactions with graph data. Its efficient graph traversal and query capabilities make it well-suited for production environments.
+
+## Property graph model
+
+FalkorDB adopts the [Property Graph Model](https://github.com/opencypher/openCypher/blob/master/docs/property-graph-model.adoc). A property graph consists of three building blocks:
+
+### Nodes
+
+Nodes are persistent graph elements that can be connected to each other via relationships. They can have any number of **labels** that describe their general type, and a set of **properties** to describe their characteristics.
+
+For example, a node representing a city may carry the `Place` and `City` labels and properties such as `{name: 'London', capital: true, elevation: 11}`.
+
+### Relationships
+
+Relationships are persistent graph elements that connect one node to another. They must have exactly one **type** that describes what they represent (for example, `RESIDENT_OF`). Relationships are always directed, connecting a source node to its destination, and can also carry properties.
+
+### Properties
+
+Both nodes and relationships can store **properties** — key-value pairs used to describe their characteristics. FalkorDB supports the following property types:
+
+- **Scalar types**: strings, booleans, integers (64-bit signed), floating-point values (64-bit signed doubles), geospatial points, and nulls
+- **Temporal types**: `Date`, `Time`, `DateTime`, and `Duration` (ISO 8601)
+- **Collection types**: arrays and maps
+
+## Primary features
+
+<CardGroup cols={2}>
+  <Card title="OpenCypher query language" icon="code">
+    Full OpenCypher support with proprietary extensions for advanced graph operations and streamlined data interactions.
+  </Card>
+  <Card title="Multiple index types" icon="magnifying-glass">
+    Full-text search, vector similarity, and range indexing for efficient querying of graph data.
+  </Card>
+  <Card title="Multi-protocol support" icon="plug">
+    Supports both RESP and Bolt protocols for flexible connectivity from any compatible client.
+  </Card>
+  <Card title="Efficient storage" icon="database">
+    Uses sparse adjacency matrix representation for efficient graph storage at scale.
+  </Card>
+  <Card title="GraphRAG capabilities" icon="brain">
+    Native GraphRAG support through the GraphRAG SDK for advanced graph reasoning and generative AI tasks.
+  </Card>
+  <Card title="Bulk data loading" icon="upload">
+    Import large graphs from CSV files using the falkordb-bulk-loader utility.
+  </Card>
+</CardGroup>
+
+## Choose your path
+
+FalkorDB serves two primary use cases. Choose the path that fits your goals:
+
+<CardGroup cols={2}>
+  <Card title="Graph database path" icon="diagram-project" href="/quickstart">
+    Use FalkorDB as a property graph database with OpenCypher support. Start with the quickstart to get a local instance running, then explore the Cypher reference and graph algorithms.
+  </Card>
+  <Card title="GraphRAG path" icon="robot" href="/genai/graphrag-sdk">
+    Implement advanced graph reasoning and generative AI tasks. Explore the GraphRAG SDK to build accurate, graph-powered retrieval-augmented generation for enterprise AI systems.
+  </Card>
+</CardGroup>
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get FalkorDB running locally with Docker and execute your first graph queries in minutes.
+  </Card>
+  <Card title="Client libraries" icon="puzzle-piece" href="/getting-started/clients">
+    Browse official client libraries for Python, JavaScript, Java, Rust, Go, PHP, and C#.
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/getting-started/configuration">
+    Configure FalkorDB threads, caching, timeouts, query limits, and persistence.
+  </Card>
+</CardGroup>

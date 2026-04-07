@@ -1,0 +1,199 @@
+---
+title: 'Replication and clustering'
+description: 'Configure FalkorDB replication for high availability and set up a multi-node cluster for horizontal scalability. Includes Docker-based step-by-step instructions.'
+---
+
+FalkorDB supports two approaches to scaling beyond a single instance:
+
+- **Replication** — One primary (master) node replicates data to one or more replicas. Provides high availability and read scaling.
+- **Clustering** — Data is sharded across multiple primary nodes, each with their own replicas. Provides horizontal write scalability and fault tolerance.
+
+## Replication
+
+Replication keeps a synchronized copy of your data across multiple instances. Writes go to the primary; replicas handle read-only queries.
+
+<Steps>
+  <Step title="Create a Docker network">
+
+Containers need to communicate with each other over a shared network.
+
+```bash
+docker network create falkordb-network
+```
+
+  </Step>
+  <Step title="Start the primary (master) instance">
+
+```bash
+docker run -d \
+  --name falkordb-master \
+  -v falkordb_data:/data \
+  -p 6379:6379 \
+  --network falkordb-network \
+  falkordb/falkordb
+```
+
+This instance runs in standalone mode and accepts all write operations.
+
+  </Step>
+  <Step title="Start a replica instance">
+
+```bash
+docker run -d \
+  --name falkordb-replica1 \
+  -p 6380:6379 \
+  --network falkordb-network \
+  falkordb/falkordb
+```
+
+  </Step>
+  <Step title="Configure replication">
+
+Connect to the replica and tell it to replicate from the primary:
+
+```bash
+docker exec -it falkordb-replica1 /bin/bash
+redis-cli replicaof falkordb-master 6379
+```
+
+The replica immediately begins synchronizing with the primary.
+
+  </Step>
+  <Step title="Verify replication">
+
+Write data on the primary:
+
+```bash
+docker exec -it falkordb-master redis-cli
+GRAPH.QUERY mygraph "CREATE (:Database {name:'falkordb'})"
+```
+
+Read it from the replica:
+
+```bash
+docker exec -it falkordb-replica1 redis-cli
+GRAPH.RO_QUERY mygraph "MATCH (n) RETURN n"
+```
+
+The node created on the primary should appear on the replica.
+
+  </Step>
+</Steps>
+
+### Replication best practices
+
+- Use `GRAPH.RO_QUERY` for read operations on replicas to prevent accidental writes
+- Monitor replication lag with `redis-cli INFO replication`
+- Add multiple replicas for better read scalability and redundancy
+- Co-locate the primary and replicas in the same network or region to minimize latency
+
+### Troubleshooting
+
+If replication is not working:
+
+1. Verify network connectivity between containers: `docker network inspect falkordb-network`
+2. Check that the primary is reachable from the replica
+3. Review replica logs: `docker logs falkordb-replica1`
+
+---
+
+## Cluster
+
+A FalkorDB cluster distributes data across multiple primary nodes using hash slots, with each primary having its own replicas. This guide configures a 6-node cluster: 3 primaries and 3 replicas.
+
+<Steps>
+  <Step title="Create the cluster network">
+
+```bash
+docker network create falkordb-cluster-network
+```
+
+  </Step>
+  <Step title="Launch 6 FalkorDB nodes">
+
+```bash
+for i in {1..6}; do
+  docker run -d \
+    --name node$i \
+    --hostname node$i \
+    --network falkordb-cluster-network \
+    -p $((6379 + i - 1)):$((6379 + i - 1)) \
+    -e BROWSER=0 \
+    -e "FALKORDB_ARGS=--port $((6379 + i - 1)) --cluster-enabled yes --cluster-announce-ip node$i --cluster-announce-port $((6379 + i - 1)))" \
+    falkordb/falkordb
+done
+```
+
+  </Step>
+  <Step title="Add node hostnames to /etc/hosts">
+
+So that the host machine can resolve container names:
+
+```bash
+for i in {1..6}; do
+  sudo echo "127.0.0.1 node$i" | sudo tee -a /etc/hosts
+done
+```
+
+  </Step>
+  <Step title="Initialize the cluster">
+
+```bash
+docker exec -it node1 redis-cli --cluster create \
+  node1:6379 node2:6380 node3:6381 \
+  node4:6382 node5:6383 node6:6384 \
+  --cluster-replicas 1 --cluster-yes
+```
+
+This assigns 3 nodes as primaries and 3 as replicas (one replica per primary).
+
+  </Step>
+  <Step title="Verify cluster status">
+
+```bash
+docker exec -it node1 redis-cli --cluster check node1:6379
+```
+
+The output shows each node's role (master/replica) and its hash slot range.
+
+  </Step>
+  <Step title="Test with a graph query">
+
+```bash
+redis-cli -c GRAPH.QUERY network \
+  "UNWIND range(1, 100) AS id CREATE (n:Person {id: id, name: 'Person ' + toString(id), age: 20 + id % 50})"
+```
+
+The `-c` flag enables cluster mode in `redis-cli`.
+
+  </Step>
+</Steps>
+
+## Scaling the cluster
+
+### Add a new node
+
+```bash
+docker run -d \
+  --name node7 \
+  --hostname node7 \
+  --network falkordb-cluster-network \
+  -p 6385:6385 \
+  -e BROWSER=0 \
+  -e "FALKORDB_ARGS=--port 6385 --cluster-enabled yes --cluster-announce-ip node7 --cluster-announce-port 6385" \
+  falkordb/falkordb
+```
+
+Add it to the existing cluster:
+
+```bash
+docker exec -it node1 redis-cli --cluster add-node node7:6385 node1:6379
+```
+
+Add the hostname entry:
+
+```bash
+sudo echo "127.0.0.1 node7" | sudo tee -a /etc/hosts
+```
+
+<Note>After adding a node, you may need to rebalance hash slots using `redis-cli --cluster rebalance` to distribute data evenly across all primaries.</Note>

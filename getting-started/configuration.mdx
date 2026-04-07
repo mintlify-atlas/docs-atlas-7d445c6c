@@ -1,0 +1,299 @@
+---
+title: "Configuration"
+description: "Configure FalkorDB with module parameters for threads, cache, timeouts, query limits, and persistence. Adjust settings at load-time or runtime."
+---
+
+FalkorDB supports [Redis configuration](https://redis.io/docs/management/config/) and a set of module-level configuration parameters. Some parameters can only be set at load-time; others can be changed at runtime without restarting the server.
+
+## Setting configuration via Docker
+
+Pass Redis and FalkorDB arguments using the `REDIS_ARGS` and `FALKORDB_ARGS` environment variables:
+
+```bash
+docker run -p 6379:6379 -p 3000:3000 -it \
+  -e REDIS_ARGS="--requirepass falkordb" \
+  -e FALKORDB_ARGS="THREAD_COUNT 4" \
+  --rm falkordb/falkordb:latest
+```
+
+<Tip>
+  For production environments, use the lighter `falkordb/falkordb-server` image which does not include the FalkorDB Browser:
+
+  ```bash
+  docker run -p 6379:6379 -it \
+    -e REDIS_ARGS="--requirepass falkordb" \
+    -e FALKORDB_ARGS="THREAD_COUNT 4" \
+    --rm falkordb/falkordb-server:latest
+  ```
+</Tip>
+
+## Setting configuration at load-time
+
+You can pass configuration parameters when the module loads using any of the following methods:
+
+<CodeGroup>
+
+```bash redis.conf
+loadmodule ./falkordb.so [OPT VAL]...
+```
+
+```bash redis-server CLI
+redis-server --loadmodule ./falkordb.so [OPT VAL]...
+```
+
+```bash MODULE LOAD command
+127.0.0.6379> MODULE LOAD falkordb.so [OPT VAL]...
+```
+
+```bash Docker
+docker run -p 6379:6379 -p 3000:3000 -it \
+  -e FALKORDB_ARGS="[OPT VAL]" \
+  --rm falkordb/falkordb:latest
+```
+
+</CodeGroup>
+
+## Setting configuration at runtime
+
+For parameters that support runtime changes, use the `GRAPH.CONFIG` command:
+
+```bash
+# Set a configuration value
+GRAPH.CONFIG SET OPT1 VAL1
+
+# Get a specific configuration value
+GRAPH.CONFIG GET OPT1
+
+# Get all configuration values
+GRAPH.CONFIG GET *
+```
+
+<Warning>
+  Values set with `GRAPH.CONFIG SET` are not persisted after a server restart. To make changes permanent, set them at load-time.
+</Warning>
+
+## Configuration parameters
+
+The following table summarizes which parameters can be set at load-time and which support runtime changes:
+
+| Parameter | Load-time | Runtime |
+|-----------|-----------|---------|
+| `THREAD_COUNT` | Yes | No |
+| `CACHE_SIZE` | Yes | No |
+| `OMP_THREAD_COUNT` | Yes | No |
+| `NODE_CREATION_BUFFER` | Yes | No |
+| `BOLT_PORT` | Yes | No |
+| `IMPORT_FOLDER` | Yes | No |
+| `MAX_QUEUED_QUERIES` | Yes | Yes |
+| `TIMEOUT_MAX` | Yes | Yes |
+| `TIMEOUT_DEFAULT` | Yes | Yes |
+| `RESULTSET_SIZE` | Yes | Yes |
+| `QUERY_MEM_CAPACITY` | Yes | Yes |
+| `VKEY_MAX_ENTITY_COUNT` | Yes | Yes |
+| `EFFECTS_THRESHOLD` | Yes | Yes |
+| `CMD_INFO` | Yes | Yes |
+| `MAX_INFO_QUERIES` | Yes | Yes |
+| `DELTA_MAX_PENDING_CHANGES` | Yes | Yes |
+
+---
+
+### THREAD_COUNT
+
+The number of threads in FalkorDB's thread pool, equivalent to the maximum number of queries that can be processed concurrently.
+
+**Default:** The system's hardware thread count (logical cores).
+
+```bash
+redis-server --loadmodule ./falkordb.so THREAD_COUNT 4
+```
+
+---
+
+### CACHE_SIZE
+
+The maximum number of queries FalkorDB caches. When the cache is full, the least recently used (LRU) entry is evicted.
+
+**Default:** `25`
+
+```bash
+redis-server --loadmodule ./falkordb.so CACHE_SIZE 10
+```
+
+---
+
+### OMP_THREAD_COUNT
+
+The maximum number of threads that OpenMP may use for computation per query. These threads parallelize GraphBLAS computations, controlling concurrency within individual query execution.
+
+**Default:** Defined by GraphBLAS.
+
+```bash
+redis-server --loadmodule ./falkordb.so OMP_THREAD_COUNT 1
+```
+
+---
+
+### NODE_CREATION_BUFFER
+
+The number of new nodes that can be created without resizing the internal matrices. When the buffer is depleted, matrix sizes increase by this value.
+
+Reducing this value lowers memory consumption but increases the frequency of matrix resizes, degrading write performance. Increasing it can improve throughput for write-heavy workloads at the cost of higher memory use.
+
+If the value is not a power of 2, it is rounded up to the next power of 2 for memory alignment.
+
+**Default:** `16384`  
+**Minimum:** `128` (values below this are internally converted to 128)
+
+```bash
+redis-server --loadmodule ./falkordb.so NODE_CREATION_BUFFER 200
+```
+
+---
+
+### BOLT_PORT
+
+The port on which FalkorDB handles the [Bolt protocol](https://en.wikipedia.org/wiki/Bolt_(network_protocol)).
+
+**Default:** `-1` (disabled)
+
+```bash
+redis-server --loadmodule ./falkordb.so BOLT_PORT 7687
+```
+
+---
+
+### MAX_QUEUED_QUERIES
+
+The maximum number of queued queries. When this limit is exceeded, the server rejects new queries with `Max pending queries exceeded`. This reduces memory pressure on overloaded servers.
+
+**Default:** Effectively unlimited (`UINT64_MAX`)
+
+```bash
+# At load-time
+redis-server --loadmodule ./falkordb.so MAX_QUEUED_QUERIES 500
+
+# At runtime
+redis-cli GRAPH.CONFIG SET MAX_QUEUED_QUERIES 500
+```
+
+---
+
+### TIMEOUT_MAX
+
+*(Since v2.10)*
+
+The maximum execution time for both read and write queries, in milliseconds. A per-query `TIMEOUT` parameter cannot exceed this value. When a query exceeds this limit, it is aborted with `Query timed out`. Write query changes are rolled back.
+
+**Default:** `0` (disabled)
+
+```bash
+redis-server --loadmodule ./falkordb.so TIMEOUT_MAX 1000
+```
+
+---
+
+### TIMEOUT_DEFAULT
+
+*(Since v2.10)*
+
+The default maximum execution time for both read and write queries, in milliseconds. Individual queries can override this with the `TIMEOUT` parameter, but cannot exceed `TIMEOUT_MAX`.
+
+**Default:** Equal to `TIMEOUT_MAX` (i.e., `0`)
+
+```bash
+# Set a 2-second hard limit with a 1-second default
+redis-server --loadmodule ./falkordb.so TIMEOUT_MAX 2000 TIMEOUT_DEFAULT 1000
+```
+
+<Note>
+  `TIMEOUT` (without the `_MAX` or `_DEFAULT` suffix) is deprecated since v2.10. Use `TIMEOUT_MAX` and `TIMEOUT_DEFAULT` instead.
+</Note>
+
+---
+
+### RESULTSET_SIZE
+
+A limit on the number of records returned by any single query. Useful as a safeguard against unexpectedly large result sets causing heavy I/O load.
+
+**Default:** Unlimited (negative value)
+
+```bash
+redis-cli GRAPH.CONFIG SET RESULTSET_SIZE 3
+```
+
+---
+
+### QUERY_MEM_CAPACITY
+
+The maximum number of bytes a single query can allocate. Queries that exceed this limit are killed with `Query's mem consumption exceeded capacity`.
+
+**Default:** Unlimited (set to `0` or a negative value to restore the default)
+
+```bash
+# At load-time (1 MB limit)
+redis-server --loadmodule ./falkordb.so QUERY_MEM_CAPACITY 1048576
+
+# At runtime
+redis-cli GRAPH.CONFIG SET QUERY_MEM_CAPACITY 1048576
+```
+
+---
+
+### VKEY_MAX_ENTITY_COUNT
+
+Controls how many graph entities are serialized per virtual key during replication. FalkorDB splits large graphs across multiple virtual keys to reduce the time Redis is blocked during replication.
+
+**Default:** `100000`
+
+---
+
+### EFFECTS_THRESHOLD
+
+Controls when FalkorDB replicates query modifications as graph effects rather than re-executing the original query. If the average modification time (total execution time divided by number of changes) exceeds this threshold in microseconds, effect-based replication is used.
+
+**Default:** `300` μs
+
+---
+
+### DELTA_MAX_PENDING_CHANGES
+
+The maximum number of uncommitted (pending) changes that can accumulate in FalkorDB's internal delta structure before they are processed.
+
+Increasing this value allows larger transactions and bulk operations with fewer interruptions, improving write throughput. Decreasing it provides stricter memory control and prevents memory spikes during large transactions.
+
+**Default:** `10000`  
+**Minimum:** `0` (setting to `0` resets to the default)
+
+```bash
+# At load-time
+redis-server --loadmodule ./falkordb.so DELTA_MAX_PENDING_CHANGES 20000
+
+# At runtime
+redis-cli GRAPH.CONFIG SET DELTA_MAX_PENDING_CHANGES 20000
+```
+
+---
+
+### CMD_INFO
+
+An on/off toggle for the `GRAPH.INFO` command. Disabling this command can increase performance and lower memory usage.
+
+**Default:** `yes`  
+**Valid values:** `yes`, `no`
+
+---
+
+### MAX_INFO_QUERIES
+
+The maximum number of previously executed queries stored in the telemetry stream.
+
+**Default:** `1000`  
+**Valid range:** `0` to `1000`
+
+---
+
+### IMPORT_FOLDER
+
+The absolute path to a folder from which FalkorDB is allowed to load CSV files.
+
+**Default:** `/var/lib/FalkorDB/import/`

@@ -1,0 +1,132 @@
+{
+  "projectType": "data-platform",
+  "projectName": "FalkorDB",
+  "projectDescription": "FalkorDB is a high-performance, scalable graph database that supports the OpenCypher query language with GraphRAG capabilities for enterprise GenAI applications.",
+  "theme": "sequoia",
+  "primaryColor": "#b36ecc",
+  "lightColor": "#ee757f",
+  "darkColor": "#f2e7eb",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "getting-started/clients",
+              "getting-started/configuration"
+            ]
+          },
+          {
+            "group": "Cypher Reference",
+            "pages": [
+              "cypher/overview",
+              "cypher/clauses",
+              "cypher/functions",
+              "cypher/procedures",
+              "cypher/indexing",
+              "cypher/known-limitations"
+            ]
+          },
+          {
+            "group": "Graph Algorithms",
+            "pages": [
+              "algorithms/overview",
+              "algorithms/pathfinding",
+              "algorithms/centrality",
+              "algorithms/community-detection"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/deployment",
+              "operations/persistence",
+              "operations/replication-cluster",
+              "operations/kubernetes",
+              "operations/migration",
+              "operations/monitoring"
+            ]
+          },
+          {
+            "group": "GenAI & Integrations",
+            "pages": [
+              "genai/graphrag-sdk",
+              "genai/langchain-langgraph",
+              "genai/llamaindex",
+              "genai/mcp-server",
+              "genai/agentic-memory",
+              "integration/overview"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Command Reference",
+        "groups": [
+          {
+            "group": "Commands",
+            "pages": [
+              "commands/overview",
+              "commands/graph-query",
+              "commands/graph-management",
+              "commands/graph-config",
+              "commands/udfs"
+            ]
+          },
+          {
+            "group": "Cloud",
+            "pages": [
+              "cloud/overview",
+              "cloud/pricing-tiers",
+              "cloud/enterprise"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "OpenCypher query language with proprietary extensions",
+    "Property Graph Model with nodes, relationships, and properties",
+    "Full-text search, vector similarity, and range indexing",
+    "GraphRAG capabilities for enterprise GenAI applications",
+    "Support for RESP and Bolt protocols",
+    "Graph algorithms: BFS, PageRank, Betweenness Centrality, WCC, CDLP",
+    "User Defined Functions (UDFs) written in JavaScript",
+    "Multi-tenant, high availability with replication and clustering",
+    "Cloud DBaaS with Free, Startup, Pro, and Enterprise tiers",
+    "Integrations with LangChain, LlamaIndex, Kafka, Snowflake, and more"
+  ],
+  "publicApiSurface": [
+    "GRAPH.QUERY <graph> <cypher-query>",
+    "GRAPH.RO_QUERY <graph> <cypher-query>",
+    "GRAPH.DELETE <graph>",
+    "GRAPH.LIST",
+    "GRAPH.COPY <src> <dest>",
+    "GRAPH.EXPLAIN <graph> <cypher-query>",
+    "GRAPH.PROFILE <graph> <cypher-query>",
+    "GRAPH.SLOWLOG <graph>",
+    "GRAPH.CONFIG GET <name>",
+    "GRAPH.CONFIG SET <name> <value>",
+    "GRAPH.CONSTRAINT CREATE",
+    "GRAPH.CONSTRAINT DROP",
+    "GRAPH.INFO <graph>",
+    "GRAPH.MEMORY <graph>",
+    "GRAPH.UDF LOAD <lib> <script>",
+    "GRAPH.UDF LIST [lib] [WITHCODE]",
+    "GRAPH.UDF DELETE <lib>",
+    "GRAPH.UDF FLUSH",
+    "algo.BFS()",
+    "algo.SPpaths()",
+    "algo.SSpaths()",
+    "algo.MSF()",
+    "algo.pageRank()",
+    "algo.betweenness()",
+    "algo.WCC()",
+    "algo.CDLP()"
+  ]
+}

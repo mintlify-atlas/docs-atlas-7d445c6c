@@ -1,0 +1,345 @@
+---
+title: "Functions"
+description: "Complete reference for all built-in Cypher functions in FalkorDB, grouped by category: predicate, scalar, aggregating, list, mathematical, string, path, vector, and more."
+---
+
+FalkorDB supports a broad set of built-in Cypher functions. Functions marked with `*` are FalkorDB-specific extensions to standard OpenCypher.
+
+<AccordionGroup>
+
+<Accordion title="Predicate functions">
+
+Predicate functions return a boolean value and are typically used in `WHERE` clauses.
+
+| Function | Description |
+|----------|-------------|
+| `all(var IN list WHERE predicate)` | Returns `true` when `predicate` holds for all elements in `list` |
+| `any(var IN list WHERE predicate)` | Returns `true` when `predicate` holds for at least one element |
+| `exists(pattern)` | Returns `true` when at least one match for `pattern` exists |
+| `isEmpty(list\|map\|string)` | Returns `true` if the input contains no elements or characters |
+| `none(var IN list WHERE predicate)` | Returns `true` when `predicate` holds false for all elements |
+| `single(var IN list WHERE predicate)` | Returns `true` when `predicate` holds for exactly one element |
+
+**Example — filter paths where all edge weights are below 3:**
+
+```cypher
+MATCH p = ()-[*]->()
+WHERE all(edge IN relationships(p) WHERE edge.weight < 3)
+RETURN p
+```
+
+</Accordion>
+
+<Accordion title="Scalar functions">
+
+| Function | Description |
+|----------|-------------|
+| `coalesce(expr [, expr...])` | Returns the first non-null argument; returns `null` if all are null |
+| `endNode(relationship)` | Returns the destination node of a relationship |
+| `hasLabels(node, labelsList)` `*` | Returns `true` when `node` has all labels in `labelsList` |
+| `id(node\|relationship)` | Returns the internal ID of a node or relationship (not immutable) |
+| `labels(node)` | Returns a list of all labels on `node` |
+| `properties(expr)` | Returns a map of all properties on a node or relationship |
+| `randomUUID()` | Returns a random UUID |
+| `startNode(relationship)` | Returns the source node of a relationship |
+| `timestamp()` | Returns the current system timestamp in milliseconds since epoch |
+| `type(relationship)` | Returns the type string of a relationship |
+| `typeOf(expr)` `*` | Returns the type name of an expression: `Map`, `String`, `Integer`, `Boolean`, `Float`, `Node`, `Edge`, `List`, `Path`, `Point`, or `Null` |
+| `prev(expr)` `*` | Returns the previous value of `expr` (null on first call). Useful for filtering edges in variable-length traversals |
+
+**Example — variable-length traversal where priority never decreases:**
+
+```cypher
+MATCH p = (:Warehouse)-[s:Shipment*]->(:Warehouse)
+WHERE coalesce(prev(s.priority), s.priority) <= s.priority
+RETURN p
+```
+
+</Accordion>
+
+<Accordion title="Aggregating functions">
+
+Aggregating functions collapse multiple rows into a single value. When used in `RETURN` or `WITH`, all non-aggregated values become implicit grouping keys.
+
+| Function | Description |
+|----------|-------------|
+| `avg(expr)` | Average of numeric values; ignores null |
+| `collect(expr)` | Collects all non-null values into a list |
+| `count(expr \| *)` | Counts non-null evaluations of `expr`, or all rows when `*` |
+| `max(expr)` | Maximum value; ignores null |
+| `min(expr)` | Minimum value; ignores null |
+| `percentileCont(expr, p)` | Continuous linear-interpolated percentile (0.0–1.0) |
+| `percentileDisc(expr, p)` | Discrete nearest-value percentile (0.0–1.0) |
+| `stDev(expr)` | Sample standard deviation |
+| `stDevP(expr)` | Population standard deviation |
+| `sum(expr)` | Sum of numeric values; returns 0 when no evaluations |
+
+**Example — average and max actor age per movie:**
+
+```cypher
+MATCH (a:Actor)-[:ACTED_IN]->(m:Movie)
+RETURN m.title, AVG(a.age) AS avg_age, MAX(a.age) AS oldest
+```
+
+</Accordion>
+
+<Accordion title="List functions">
+
+| Function | Description |
+|----------|-------------|
+| `head(expr)` | First element of a list |
+| `keys(expr)` | List of all property keys on a node, relationship, or map |
+| `last(expr)` | Last element of a list |
+| `list.dedup(list)` `*` | Removes duplicates while preserving order |
+| `list.insert(list, idx, val [, dups=TRUE])` `*` | Inserts `val` at index `idx` (0-based or negative from end) |
+| `list.insertListElements(list, list2, idx [, dups=TRUE])` `*` | Inserts elements of `list2` into `list` at index `idx` |
+| `list.remove(list, idx [, count=1])` `*` | Removes `count` consecutive elements starting at `idx` |
+| `list.sort(list [, ascending=TRUE])` `*` | Returns a sorted copy of `list` |
+| `range(first, last [, step=1])` | Returns a list of integers from `first` to `last` |
+| `size(expr)` | Number of elements in a list |
+| `tail(expr)` | All elements except the first |
+| `reduce(acc = init, var IN list \| expr)` | Reduces a list to a scalar by evaluating `expr` for each element |
+
+**Example — reduce a list to a sum:**
+
+```cypher
+RETURN reduce(sum = 0, n IN [1, 2, 3] | sum + n)
+```
+
+### List comprehensions
+
+```cypher
+[element IN array WHERE condition | output_elem]
+```
+
+Collect the names of high-ranked nodes along all paths:
+
+```cypher
+MATCH p = ()-[*]->()
+RETURN [node IN nodes(p) WHERE node.rank > 10 | node.name]
+```
+
+### Pattern comprehensions
+
+Produce a list by traversing a pattern:
+
+```cypher
+MATCH (n:Person)
+RETURN n.name, [(n)-[:FRIEND_OF]->(f:Person) | f.age]
+```
+
+### CASE WHEN
+
+**Simple form:**
+
+```cypher
+MATCH (n)
+RETURN CASE n.title
+  WHEN 'Engineer' THEN 100
+  WHEN 'Scientist' THEN 80
+  ELSE n.privileges
+END
+```
+
+**Generic form:**
+
+```cypher
+MATCH (n)
+RETURN CASE
+  WHEN n.age < 18 THEN '0-18'
+  WHEN n.age < 30 THEN '18-30'
+  ELSE '30+'
+END
+```
+
+</Accordion>
+
+<Accordion title="Mathematical operators">
+
+| Operator | Description |
+|----------|-------------|
+| `+` | Addition |
+| `-` | Subtraction |
+| `*` | Multiplication |
+| `/` | Division |
+| `^` | Exponentiation |
+| `%` | Modulo |
+
+</Accordion>
+
+<Accordion title="Mathematical functions">
+
+| Function | Description |
+|----------|-------------|
+| `abs(expr)` | Absolute value |
+| `ceil(expr)` | Smallest integer ≥ `expr` |
+| `e()` | The constant *e* |
+| `exp(expr)` | *e* raised to the power of `expr` |
+| `floor(expr)` | Greatest integer ≤ `expr` |
+| `log(expr)` | Natural logarithm |
+| `log10(expr)` | Base-10 logarithm |
+| `pow(base, exponent)` `*` | `base` raised to `exponent` |
+| `rand()` | Random float in [0, 1] |
+| `round(expr)` | Nearest integer; ties round away from zero |
+| `sign(expr)` | Signum: -1, 0, or 1 |
+| `sqrt(expr)` | Square root |
+
+<Note>
+When `expr` evaluates to an integer, `ceil`, `floor`, and `round` return an integer to avoid loss of precision — a FalkorDB-specific behavior.
+</Note>
+
+</Accordion>
+
+<Accordion title="Trigonometric functions">
+
+| Function | Description |
+|----------|-------------|
+| `acos(expr)` | Arccosine in radians |
+| `asin(expr)` | Arcsine in radians |
+| `atan(expr)` | Arctangent in radians |
+| `atan2(expr, expr)` | 2-argument arctangent in radians |
+| `cos(expr)` | Cosine |
+| `cot(expr)` | Cotangent |
+| `degrees(expr)` | Convert radians to degrees |
+| `haversin(expr)` | Half the versine of an angle in radians |
+| `pi()` | The mathematical constant π |
+| `radians(expr)` | Convert degrees to radians |
+| `sin(expr)` | Sine |
+| `tan(expr)` | Tangent |
+
+</Accordion>
+
+<Accordion title="String functions">
+
+| Function | Description |
+|----------|-------------|
+| `left(str, len)` | `len` leftmost characters |
+| `lTrim(str)` | Remove leading whitespace |
+| `replace(str, search, replace)` | Replace all occurrences of `search` with `replace` |
+| `reverse(str)` | Reverse character order |
+| `right(str, len)` | `len` rightmost characters |
+| `rTrim(str)` | Remove trailing whitespace |
+| `split(str, delimiter)` | Split into a list of strings |
+| `string.join(strList [, delimiter=''])` `*` | Concatenate a list of strings with a delimiter |
+| `string.matchRegEx(str, regex)` `*` | Returns all matches of a regex in a string |
+| `string.replaceRegEx(str, regex, replacement)` `*` | Replace each regex match with a replacement string |
+| `substring(str, start [, len])` | Substring from `start` index |
+| `toLower(str)` | Lowercase |
+| `toUpper(str)` | Uppercase |
+| `trim(str)` | Remove leading and trailing whitespace |
+| `size(str)` | Number of characters |
+| `toJSON(expr)` `*` | JSON representation of a value |
+| `intern(str)` `*` | Deduplicated, memory-efficient string representation |
+
+**Example — intern repeated strings to reduce memory usage:**
+
+```cypher
+CREATE (:A {country: intern('United States')})
+```
+
+**toJSON output format for a node:**
+
+```cypher
+{
+  "type": "node",
+  "id": 42,
+  "labels": ["Person"],
+  "properties": {"name": "Alice", "age": 30}
+}
+```
+
+</Accordion>
+
+<Accordion title="Point functions">
+
+| Function | Description |
+|----------|-------------|
+| `point({latitude: lat, longitude: lon})` | Creates a geospatial point |
+| `distance(point1, point2)` | Distance in meters between two points |
+
+**Example:**
+
+```cypher
+WITH point({latitude: 41.4045886, longitude: -75.6969532}) AS scranton
+MATCH (e:Employer)
+WHERE distance(e.location, scranton) < 5000
+RETURN e
+```
+
+</Accordion>
+
+<Accordion title="Type conversion functions">
+
+| Function | Description |
+|----------|-------------|
+| `toBoolean(expr)` | Convert to boolean |
+| `toBooleanList(exprList)` | Convert each element to boolean |
+| `toBooleanOrNull(expr)` | Convert to boolean or return null on failure |
+| `toFloat(expr)` | Convert to float |
+| `toFloatList(exprList)` | Convert each element to float |
+| `toFloatOrNull(expr)` | Convert to float or null |
+| `toInteger(expr)` `*` | Convert to integer (floor rounding for floats) |
+| `toIntegerList(exprList)` `*` | Convert each element to integer |
+| `toIntegerOrNull(expr)` `*` | Convert to integer or null |
+| `toString(expr)` | Convert to string |
+| `toStringList(exprList)` | Convert each element to string |
+| `toStringOrNull(expr)` | Convert to string or null |
+
+</Accordion>
+
+<Accordion title="Node functions">
+
+| Function | Description |
+|----------|-------------|
+| `indegree(node [, reltype...])` `*` | Number of incoming edges, optionally filtered by type |
+| `outdegree(node [, reltype...])` `*` | Number of outgoing edges, optionally filtered by type |
+
+</Accordion>
+
+<Accordion title="Path functions">
+
+| Function | Description |
+|----------|-------------|
+| `nodes(path)` | List of all nodes in a path |
+| `relationships(path)` | List of all relationships in a path |
+| `length(path)` | Number of edges in a path |
+| `shortestPath(pattern)` `*` | Returns one shortest path matching the pattern |
+| `allShortestPaths(pattern)` `*` | Returns all shortest paths between a pair of endpoints |
+
+**Example — shortest path by hop count:**
+
+```cypher
+MATCH (a:City {name: 'A'}), (g:City {name: 'G'})
+WITH shortestPath((a)-[*]->(g)) AS p
+RETURN length(p), [n IN nodes(p) | n.name] AS pathNodes
+```
+
+**Example — all shortest paths:**
+
+```cypher
+MATCH (a:City {name: 'A'}), (g:City {name: 'G'})
+MATCH p = allShortestPaths((a)-[*]->(g))
+RETURN length(p), [n IN nodes(p) | n.name] AS pathNodes
+```
+
+</Accordion>
+
+<Accordion title="Vector functions">
+
+| Function | Description |
+|----------|-------------|
+| `vecf32(array)` | Creates a 32-bit float vector; all elements must be floats |
+| `vec.euclideanDistance(v1, v2)` | Euclidean distance between two vectors |
+| `vec.cosineDistance(v1, v2)` | Cosine distance between two vectors |
+
+**Example — create a node with a vector property:**
+
+```cypher
+CREATE (p:Product {description: vecf32([2.1, 0.82, 1.3])})
+```
+
+See [Indexing](/cypher/indexing) for how to create a vector index and run similarity search queries.
+
+</Accordion>
+
+</AccordionGroup>

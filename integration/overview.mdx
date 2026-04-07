@@ -1,0 +1,502 @@
+---
+title: "Integrations Overview"
+description: "Connect FalkorDB to your existing tools and infrastructure. REST API, Bolt protocol, Kafka Connect, Apache Jena, Spring Data, Snowflake Native App, and PyTorch Geometric."
+---
+
+FalkorDB supports a broad set of integrations for connecting graph data to your applications, streaming pipelines, Java frameworks, data warehouses, and machine learning workflows.
+
+<CardGroup cols={2}>
+  <Card title="REST API" icon="code" href="/integration/overview#rest-api">
+    HTTP-based access to graphs via JWT authentication. Query, manage nodes and relationships, and configure FalkorDB from any HTTP client.
+  </Card>
+  <Card title="Bolt Protocol" icon="bolt" href="/integration/overview#bolt-protocol">
+    Connect to FalkorDB using Neo4j Bolt drivers. Experimental support for Bolt-compatible tools and client libraries.
+  </Card>
+  <Card title="Kafka Connect" icon="rss" href="/integration/overview#kafka-connect">
+    Stream data from Apache Kafka topics directly into FalkorDB graphs using a Sink connector.
+  </Card>
+  <Card title="Apache Jena" icon="database" href="/integration/overview#apache-jena">
+    Use FalkorDB as an RDF graph store backend for Apache Jena applications with SPARQL query support.
+  </Card>
+  <Card title="Spring Data FalkorDB" icon="leaf" href="/integration/overview#spring-data-falkordb">
+    JPA-style object-graph mapping for Java applications using familiar Spring Data annotations and repository patterns.
+  </Card>
+  <Card title="Snowflake Native App" icon="snowflake" href="/integration/overview#snowflake-native-app">
+    Run graph database operations directly within your Snowflake environment without moving data.
+  </Card>
+  <Card title="PyTorch Geometric" icon="microchip" href="/integration/overview#pytorch-geometric">
+    Train Graph Neural Networks on graphs stored in FalkorDB using PyG's remote backend interface.
+  </Card>
+</CardGroup>
+
+---
+
+## REST API
+
+The FalkorDB Browser REST API provides full HTTP access to your FalkorDB instance. It uses JWT bearer token authentication and supports graph management, Cypher query execution, node and relationship operations, configuration, and user management.
+
+**Base URL:** Your FalkorDB Browser instance URL  
+**Authentication:** `Authorization: Bearer <JWT_TOKEN>`
+
+### Getting started
+
+<Steps>
+  <Step title="Set up the encryption key">
+    ```bash
+    # Generate the required ENCRYPTION_KEY
+    openssl rand -hex 32
+    ```
+
+    Add the generated key to your `.env.local` file:
+
+    ```text
+    ENCRYPTION_KEY=<generated_key>
+    ```
+  </Step>
+
+  <Step title="Get a JWT token">
+    ```bash
+    curl -X POST "http://your-falkordb-browser-url/api/auth/tokens/credentials" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "username": "default",
+        "password": "",
+        "host": "localhost",
+        "port": "6379",
+        "tls": "false"
+      }'
+    ```
+
+    Response:
+
+    ```json
+    {
+      "message": "Token created successfully",
+      "token": "<JWT_TOKEN>"
+    }
+    ```
+  </Step>
+
+  <Step title="Execute a query">
+    ```bash
+    curl -N -X GET "http://your-falkordb-browser-url/api/graph/my_graph?query=MATCH%20(n)%20RETURN%20n%20LIMIT%205&timeout=30000" \
+      -H "Authorization: Bearer $JWT_TOKEN" \
+      -H "Accept: text/event-stream"
+    ```
+  </Step>
+</Steps>
+
+### Key endpoints
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/auth/tokens/credentials` | `POST` | Generate a JWT token |
+| `/api/auth/tokens` | `GET` | List active JWT tokens |
+| `/api/auth/tokens/{tokenId}` | `DELETE` | Revoke a token |
+| `/api/status` | `GET` | Check FalkorDB connection status |
+| `/api/graph` | `GET` | List all graphs |
+| `/api/graph/{graph}` | `GET` | Execute a Cypher query (SSE stream) |
+| `/api/graph/{graph}` | `POST` | Create or verify a graph |
+| `/api/graph/{graph}` | `PATCH` | Rename a graph |
+| `/api/graph/{graph}` | `DELETE` | Delete a graph |
+| `/api/graph/{graph}/explain` | `GET` | Get query execution plan |
+| `/api/graph/{graph}/profile` | `GET` | Profile a query |
+| `/api/graph/config` | `GET` | Get all configuration values |
+| `/api/graph/config/{config}` | `POST` | Set a configuration value |
+| `/api/user` | `GET` | List all users |
+| `/api/user` | `POST` | Create a new user |
+
+---
+
+## Bolt Protocol
+
+<Warning>
+  Bolt protocol support in FalkorDB is experimental and not intended for production use. For production applications, use the [official FalkorDB client libraries](/getting-started/clients).
+</Warning>
+
+FalkorDB provides experimental support for querying using Neo4j Bolt drivers, enabling compatibility with Bolt-based tools and libraries.
+
+### Setup
+
+```bash
+# Start FalkorDB with Bolt support enabled
+docker run -p 6379:6379 -p 7687:7687 -p 3000:3000 \
+  -e REDIS_ARGS="--requirepass falkordb" \
+  -e FALKORDB_ARGS="BOLT_PORT 7687" \
+  -it --rm falkordb/falkordb:latest
+```
+
+Ports:
+- `6379` — FalkorDB (Redis protocol)
+- `7687` — Bolt
+- `3000` — FalkorDB Browser
+
+### Python example
+
+```bash
+pip install neo4j
+```
+
+```python
+from neo4j import GraphDatabase
+
+driver = GraphDatabase.driver("bolt://localhost:7687", auth=("falkordb", ""))
+
+records, summary, keys = driver.execute_query(
+    "UNWIND range(1, $n) AS i RETURN i",
+    n=10,
+    database_="mygraph",
+)
+
+for record in records:
+    print(record["i"])
+```
+
+---
+
+## Kafka Connect
+
+The FalkorDB Kafka Connect Sink connector reads messages from Apache Kafka topics and writes them into FalkorDB graphs using Cypher commands.
+
+### Obtaining the connector
+
+Download the pre-built [JAR from GitHub Releases](https://github.com/FalkorDB/falkordb-kafka-connect/releases/download/v1.0.0/falkordb-kafka-connect-uber.jar) or build from [source](https://github.com/FalkorDB/falkordb-kafka-connect).
+
+### Connector configuration
+
+```properties
+name=falkordb-connector
+connector.class=com.falkordb.FalkorDBSinkConnector
+tasks.max=1
+topics=falkordb-topic
+key.converter=org.apache.kafka.connect.storage.StringConverter
+value.converter=org.apache.kafka.connect.storage.StringConverter
+value.converter.schemas.enable=false
+falkor.url=redis://localhost:6379
+```
+
+| Property | Description |
+|---|---|
+| `name` | Unique connector instance name |
+| `connector.class` | Use `com.falkordb.FalkorDBSinkConnector` |
+| `tasks.max` | Maximum number of parallel tasks |
+| `topics` | Kafka topics to consume from |
+| `falkor.url` | FalkorDB connection URL |
+
+### Message format
+
+Kafka messages must be JSON arrays where each element is a command object:
+
+```json
+[
+  {
+    "graphName": "falkordb",
+    "command": "GRAPH_QUERY",
+    "cypherCommand": "CREATE (p:Person {name: $name_param, age: $age_param, location: $location_param}) RETURN p",
+    "parameters": {
+      "location_param": "Location 0",
+      "age_param": 20,
+      "name_param": "Person 0"
+    }
+  }
+]
+```
+
+| Field | Description |
+|---|---|
+| `graphName` | Target graph name in FalkorDB |
+| `command` | Operation type (`GRAPH_QUERY`) |
+| `cypherCommand` | Cypher query with parameter placeholders |
+| `parameters` | Key-value map of parameter values |
+
+---
+
+## Apache Jena
+
+The [jena-falkordb-adapter](https://github.com/FalkorDB/jena-falkordb-adapter) enables Apache Jena applications to use FalkorDB as a backend for RDF data storage and SPARQL query execution.
+
+### Maven dependency
+
+```xml
+<dependency>
+  <groupId>com.falkordb</groupId>
+  <artifactId>jena-falkordb-adapter</artifactId>
+  <version>0.2.0</version>
+</dependency>
+```
+
+### Quick start
+
+```java
+import org.apache.jena.query.*;
+import org.apache.jena.rdf.model.Model;
+
+public class JenaFalkorExample {
+    public static void main(String[] args) {
+        // Create a Jena Model backed by FalkorDB
+        Model model = FalkorDBJenaFactory.createModel("http://localhost:7474");
+
+        // Add a triple
+        model.createResource("http://example.org/alice")
+             .addProperty(model.createProperty("http://example.org/knows"),
+                          model.createResource("http://example.org/bob"));
+
+        // Run a SPARQL SELECT query
+        String sparql = "SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 10";
+        try (QueryExecution qexec = QueryExecutionFactory.create(sparql, model)) {
+            ResultSet rs = qexec.execSelect();
+            ResultSetFormatter.out(System.out, rs);
+        }
+
+        model.close();
+    }
+}
+```
+
+**Resources:** [Adapter README](https://github.com/FalkorDB/jena-falkordb-adapter/blob/main/README.md) · [Getting started guide](https://github.com/FalkorDB/jena-falkordb-adapter/blob/main/GETTING_STARTED.md)
+
+---
+
+## Spring Data FalkorDB
+
+[Spring Data FalkorDB](https://github.com/FalkorDB/spring-data-falkordb) provides JPA-style object-graph mapping for Java applications, using familiar Spring Data annotations and repository patterns.
+
+### Installation
+
+<Tabs>
+  <Tab title="Maven">
+    ```xml
+    <dependency>
+        <groupId>org.springframework.data</groupId>
+        <artifactId>spring-data-falkordb</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>
+        <groupId>com.falkordb</groupId>
+        <artifactId>jfalkordb</artifactId>
+        <version>0.5.1</version>
+    </dependency>
+    ```
+  </Tab>
+  <Tab title="Gradle">
+    ```gradle
+    dependencies {
+        implementation 'org.springframework.data:spring-data-falkordb:1.0.0-SNAPSHOT'
+        implementation 'com.falkordb:jfalkordb:0.5.1'
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Entity mapping
+
+```java
+@Node(labels = {"Person", "Individual"})
+public class Person {
+
+    @Id @GeneratedValue
+    private Long id;
+
+    @Property("full_name")
+    private String name;
+
+    private String email;
+    private int age;
+
+    @Relationship(type = "KNOWS", direction = Relationship.Direction.OUTGOING)
+    private List<Person> friends;
+
+    @Relationship(type = "WORKS_FOR", direction = Relationship.Direction.OUTGOING)
+    private Company company;
+}
+```
+
+### Repository interface
+
+```java
+public interface PersonRepository extends FalkorDBRepository<Person, Long> {
+
+    // Derived query methods — automatically implemented
+    Optional<Person> findByName(String name);
+    List<Person> findByAgeGreaterThan(int age);
+    Page<Person> findByAgeGreaterThan(int age, Pageable pageable);
+
+    // Custom Cypher queries
+    @Query("MATCH (p:Person)-[:KNOWS]->(f:Person) WHERE p.name = $name RETURN f")
+    List<Person> findFriends(@Param("name") String name);
+
+    @Query("MATCH (p:Person) WHERE p.age > $minAge AND p.age < $maxAge RETURN p")
+    List<Person> findByAgeRange(@Param("minAge") int minAge, @Param("maxAge") int maxAge);
+}
+```
+
+### Configuration
+
+```java
+@Configuration
+@EnableFalkorDBRepositories
+public class FalkorDBConfig {
+
+    @Bean
+    public FalkorDBClient falkorDBClient() {
+        Driver driver = FalkorDB.driver("localhost", 6379);
+        return new DefaultFalkorDBClient(driver, "social");
+    }
+
+    @Bean
+    public FalkorDBTemplate falkorDBTemplate(FalkorDBClient client,
+                                             FalkorDBMappingContext mappingContext,
+                                             FalkorDBEntityConverter converter) {
+        return new FalkorDBTemplate(client, mappingContext, converter);
+    }
+}
+```
+
+**Key annotations:** `@Node`, `@Relationship`, `@Id`, `@Property`, `@Interned`, `@Query`
+
+**Resources:** [GitHub](https://github.com/FalkorDB/spring-data-falkordb) · [JFalkorDB Java client](https://github.com/falkordb/jfalkordb)
+
+---
+
+## Snowflake Native App
+
+FalkorDB is available as a [Snowflake Native App](https://app.snowflake.com/marketplace/listing/GZT1Z2XCTHL/falkordb-falkordb-graph-database?search=falkordb), enabling you to run graph database operations directly within your Snowflake environment.
+
+### What you can do
+
+- Load data from Snowflake tables into graph structures
+- Query relationships using Cypher query language
+- Analyze connected data without moving it outside Snowflake
+- Use shortest path and variable-length path algorithms
+
+### Installation
+
+1. Navigate to **Snowflake Marketplace** and search for **FalkorDB**
+2. Click **Get** and select your target database and warehouse
+3. Start the FalkorDB service:
+
+```sql
+CALL <app_instance_name>.app_public.start_app('FALKORDB_POOL', 'FALKORDB_WH');
+CALL <app_instance_name>.app_public.get_service_status();
+```
+
+Wait for the status to show `READY` (typically 2–3 minutes).
+
+### Basic usage
+
+```sql
+-- Create nodes
+CALL <app_instance_name>.app_public.graph_query('my_graph',
+  'CREATE (:Person {name: ''Alice'', age: 30}),
+          (:Person {name: ''Bob'', age: 25})'
+);
+
+-- Create relationships
+CALL <app_instance_name>.app_public.graph_query('my_graph',
+  'MATCH (a:Person {name: ''Alice''}), (b:Person {name: ''Bob''})
+   CREATE (a)-[:KNOWS {since: 2020}]->(b)'
+);
+
+-- Query the graph
+CALL <app_instance_name>.app_public.graph_query('my_graph',
+  'MATCH (p:Person) RETURN p.name, p.age'
+);
+```
+
+### Load data from Snowflake tables
+
+Bind a Snowflake table via the app UI (Apps → FalkorDB → Security → References), then use `load_csv`:
+
+```sql
+CALL <app_instance_name>.app_public.load_csv(
+  'customer_graph',
+  'LOAD CSV FROM ''file://consumer_data.csv'' AS row
+   MERGE (c:Customer {id: row[0]})
+   ON CREATE SET c.name = row[1], c.email = row[2], c.city = row[3]
+   ON MATCH SET c.name = row[1], c.email = row[2], c.city = row[3]'
+);
+```
+
+<Tip>
+  Use `MERGE` instead of `CREATE` when loading data to prevent duplicates on reload.
+</Tip>
+
+**Resources:** [FalkorDB on Snowflake Marketplace](https://app.snowflake.com/marketplace/listing/GZT1Z2XCTHL/falkordb-falkordb-graph-database?search=falkordb) · [GitHub](https://github.com/FalkorDB/snowflake-integration/issues)
+
+---
+
+## PyTorch Geometric
+
+[falkordb-pyg](https://github.com/FalkorDB/falkordb-pyg) implements PyG's Remote Backend interface (`FeatureStore` + `GraphStore`) for FalkorDB, enabling you to train Graph Neural Networks on graphs stored in FalkorDB with zero changes to your model or training code.
+
+**Key features:**
+- Zero-copy lazy loading — features and topology fetched on demand and cached locally
+- Heterogeneous graph support — multiple node and edge types
+- Automatic ID remapping — non-contiguous FalkorDB node IDs mapped to contiguous PyG indices
+- Drop-in replacement — works with any PyG workflow that accepts a remote backend
+
+### Installation
+
+```bash
+# Install falkordb-pyg (requires PyTorch and PyG installed first)
+pip install falkordb-pyg
+
+# Or install with CPU-only PyTorch and PyG defaults
+pip install 'falkordb-pyg[torch]'
+```
+
+### Quick start
+
+```python
+from falkordb import FalkorDB
+from falkordb_pyg import get_remote_backend
+from torch_geometric.loader import NeighborLoader
+import torch
+
+# 1. Load data into FalkorDB
+db = FalkorDB(host="localhost", port=6379)
+graph = db.select_graph("papers")
+
+graph.query("CREATE (:paper {x: [1.0, 0.0, 1.0], y: 0})")
+graph.query("CREATE (:paper {x: [0.0, 1.0, 0.5], y: 1})")
+graph.query(
+    "MATCH (a:paper), (b:paper) "
+    "WHERE ID(a) = 0 AND ID(b) = 1 "
+    "CREATE (a)-[:cites]->(b)"
+)
+
+# 2. Create the remote backend
+feature_store, graph_store = get_remote_backend(
+    host="localhost",
+    port=6379,
+    graph_name="papers",
+)
+
+# 3. Plug into NeighborLoader
+train_nodes = torch.tensor([0])
+
+loader = NeighborLoader(
+    data=(feature_store, graph_store),
+    num_neighbors={("paper", "cites", "paper"): [10, 10]},
+    batch_size=32,
+    input_nodes=("paper", train_nodes),
+)
+
+for batch in loader:
+    paper_x = batch["paper"].x
+    paper_y = batch["paper"].y
+    edge_index = batch["paper", "cites", "paper"].edge_index
+    # ... forward pass, loss, backward ...
+```
+
+### `get_remote_backend` parameters
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `host` | str | — | FalkorDB hostname |
+| `port` | int | — | FalkorDB port |
+| `graph_name` | str | `"default"` | Graph name in FalkorDB |
+| `node_type_to_label` | dict | `None` | PyG type → FalkorDB label mapping |
+| `edge_type_to_rel` | dict | `None` | PyG edge triple → relationship type mapping |
+
+**Resources:** [falkordb-pyg on GitHub](https://github.com/FalkorDB/falkordb-pyg) · [PyPI](https://pypi.org/project/falkordb-pyg/) · [PyG Remote Backend documentation](https://pytorch-geometric.readthedocs.io/en/latest/advanced/remote.html) · [Training example](https://github.com/FalkorDB/falkordb-pyg/blob/main/examples/train_example.py)

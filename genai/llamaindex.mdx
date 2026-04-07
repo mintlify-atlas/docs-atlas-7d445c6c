@@ -1,0 +1,223 @@
+---
+title: "LlamaIndex"
+description: "Build efficient GraphRAG systems with LlamaIndex and FalkorDB. Use FalkorDB as the graph store backend for knowledge graph indexing, hybrid retrieval, and LLM-powered question answering."
+---
+
+[LlamaIndex](https://www.llamaindex.ai/) is an open-source framework for building LLM-powered applications. It provides tools for ingesting, indexing, and querying diverse data sources.
+
+In a typical RAG setup, LlamaIndex orchestrates both the retrieval and generation phases. FalkorDB powers the retrieval module using Cypher queries, while any LLM trained on Cypher handles the generation step — making it a natural fit for graph-native workflows.
+
+**Resources:** [LlamaIndex documentation](https://docs.llamaindex.ai/) · [FalkorDB graph store demo](https://docs.llamaindex.ai/en/stable/examples/index_structs/knowledge_graph/FalkorDBGraphDemo/) · [LlamaIndex on GitHub](https://github.com/run-llama/llama_index)
+
+## Installation
+
+```bash
+pip install llama-index llama-index-graph-stores-falkordb
+```
+
+## Quick start
+
+<Steps>
+  <Step title="Initialize the FalkorDB graph store">
+    ```python
+    import os
+    from llama_index.graph_stores.falkordb import FalkorDBGraphStore
+    from llama_index.core import (
+        KnowledgeGraphIndex,
+        SimpleDirectoryReader,
+        StorageContext,
+    )
+
+    graph_store = FalkorDBGraphStore(
+        hostname=os.getenv("FALKORDB_HOST", "localhost"),
+        port=int(os.getenv("FALKORDB_PORT", 6379)),
+        username=os.getenv("FALKORDB_USERNAME"),
+        password=os.getenv("FALKORDB_PASSWORD"),
+        database="my_knowledge_graph",
+    )
+
+    storage_context = StorageContext.from_defaults(graph_store=graph_store)
+    ```
+  </Step>
+
+  <Step title="Build a knowledge graph from documents">
+    ```python
+    from llama_index.core import Document
+
+    # Load documents from a directory
+    documents = SimpleDirectoryReader("./data").load_data()
+
+    # Or create documents manually
+    documents = [
+        Document(text="John Smith is the CEO of TechCorp."),
+        Document(text="TechCorp is based in San Francisco."),
+        Document(text="TechCorp develops AI software."),
+    ]
+
+    index = KnowledgeGraphIndex.from_documents(
+        documents,
+        storage_context=storage_context,
+        max_triplets_per_chunk=10,
+        include_embeddings=True,
+    )
+    ```
+  </Step>
+
+  <Step title="Query the knowledge graph">
+    ```python
+    query_engine = index.as_query_engine(
+        include_text=True,
+        response_mode="tree_summarize",
+        embedding_mode="hybrid",
+    )
+
+    response = query_engine.query("Who is the CEO of TechCorp?")
+    print(response)
+
+    response = query_engine.query("Where is TechCorp located?")
+    print(response)
+    ```
+  </Step>
+</Steps>
+
+## Advanced usage
+
+### Custom Cypher queries
+
+```python
+cypher_query = """
+MATCH (p:Person)-[:WORKS_AT]->(c:Company)
+WHERE c.name = 'TechCorp'
+RETURN p.name, p.title, c.name
+"""
+
+result = graph_store.query(cypher_query)
+print(result)
+```
+
+### Hybrid retrieval with embeddings
+
+```python
+from llama_index.embeddings.openai import OpenAIEmbedding
+
+embed_model = OpenAIEmbedding()
+
+kg_index = KnowledgeGraphIndex.from_documents(
+    documents,
+    storage_context=storage_context,
+    embed_model=embed_model,
+    include_embeddings=True,
+)
+
+query_engine = kg_index.as_query_engine(
+    embedding_mode="hybrid",
+    similarity_top_k=5,
+    response_mode="tree_summarize",
+)
+
+response = query_engine.query(
+    "What are the main products of companies in the tech sector?"
+)
+print(response)
+```
+
+### Building a knowledge graph from structured data
+
+```python
+import pandas as pd
+from llama_index.core.schema import TextNode
+
+df = pd.read_csv("companies.csv")
+
+nodes = []
+for _, row in df.iterrows():
+    text = f"{row['company_name']} is located in {row['city']}. "
+    text += f"It operates in the {row['industry']} sector. "
+    text += f"Founded in {row['founded_year']}."
+
+    node = TextNode(
+        text=text,
+        metadata={
+            "company_id": row["id"],
+            "industry": row["industry"],
+        },
+    )
+    nodes.append(node)
+
+index = KnowledgeGraphIndex(
+    nodes=nodes,
+    storage_context=storage_context,
+)
+```
+
+### Incremental updates
+
+```python
+new_documents = [
+    Document(text="TechCorp acquired StartupXYZ in 2024."),
+    Document(text="StartupXYZ specializes in machine learning."),
+]
+
+for doc in new_documents:
+    index.insert(doc)
+
+response = query_engine.query("What companies has TechCorp acquired?")
+print(response)
+```
+
+### Persisting and loading an index
+
+```python
+# Save index to disk
+index.storage_context.persist(persist_dir="./storage")
+
+# Load index from disk
+from llama_index.core import load_index_from_storage
+
+storage_context = StorageContext.from_defaults(
+    persist_dir="./storage",
+    graph_store=graph_store,
+)
+index = load_index_from_storage(storage_context)
+```
+
+### Custom schema definition
+
+```python
+from llama_index.core.indices.knowledge_graph import KGTableSchema
+
+schema = KGTableSchema(
+    entity_types=["Person", "Company", "Product", "Location"],
+    relation_types=["WORKS_AT", "LOCATED_IN", "PRODUCES", "FOUNDED_BY"],
+)
+
+index = KnowledgeGraphIndex.from_documents(
+    documents,
+    storage_context=storage_context,
+    kg_table_schema=schema,
+)
+```
+
+## Best practices
+
+1. **Chunk size** — adjust chunk size based on document structure (default: 512 tokens)
+2. **Triplet extraction** — tune `max_triplets_per_chunk` based on content density
+3. **Embedding strategy** — use hybrid mode for better retrieval (combines text and structure)
+4. **Schema design** — define clear entity and relationship types for consistent graphs
+5. **Incremental updates** — use `insert()` for adding new data without full re-indexing
+6. **Query optimization** — use `similarity_top_k` to control retrieval scope
+7. **Batch processing** — process documents in batches for large datasets
+8. **Caching** — cache embeddings to avoid recomputation
+
+## Use cases
+
+- **Document Q&A** — extract entities and relationships from unstructured documents
+- **Enterprise knowledge management** — build searchable knowledge graphs from company data
+- **Research and discovery** — link concepts across large document collections
+- **Recommendation systems** — leverage graph relationships for personalized recommendations
+- **Data integration** — unify data from multiple sources into a coherent knowledge graph
+
+## Resources
+
+- [Blog: LlamaIndex RAG Implementation with FalkorDB](https://www.falkordb.com/blog/llamaindex-rag-implementation-graphrag/)
+- [FalkorDB graph store documentation on LlamaIndex](https://docs.llamaindex.ai/en/stable/examples/index_structs/knowledge_graph/FalkorDBGraphDemo/)

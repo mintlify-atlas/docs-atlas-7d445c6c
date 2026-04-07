@@ -1,0 +1,184 @@
+---
+title: "Pricing tiers"
+description: "Compare FalkorDB Cloud plans: Free, Startup, Pro, and Enterprise. Find the right tier for your workload and budget."
+---
+
+FalkorDB Cloud offers four tiers. Every tier includes multi-graph support and graph access control. You can upgrade at any time as your needs grow.
+
+## Tier comparison
+
+| Feature | Free | Startup | Pro | Enterprise |
+| :--- | :---: | :---: | :---: | :---: |
+| **Monthly cost (from)** | Free | $73 | $350 | Custom |
+| Multi-Graph / Multi-Tenancy | ✓ | ✓ | ✓ | ✓ |
+| Graph Access Control | ✓ | ✓ | ✓ | ✓ |
+| TLS | ✗ | ✓ | ✓ | ✓ |
+| VPC Peering | ✗ | ✗ | ✗ | ✓ |
+| Cluster Deployment | ✗ | ✗ | ✓ | ✓ |
+| High Availability | ✗ | ✗ | ✓ | ✓ |
+| Multi-zone Deployment | ✗ | ✗ | ✓ | ✓ |
+| Scalability | ✗ | ✗ | ✓ | ✓ |
+| Continuous Persistence | ✗ | ✗ | ✓ | ✓ |
+| Automated Backups | ✗ | Every 12 hours | Every 12 hours | Every hour |
+| Advanced Monitoring | ✗ | ✗ | ✗ | ✓ |
+| Dedicated Account Manager | ✗ | ✗ | ✗ | ✓ |
+| **Support** | Community | Community | 24/7 | Dedicated |
+| **Cloud Providers** | AWS, GCP | AWS, GCP | AWS, GCP | AWS, GCP, Azure (BYOC) |
+
+## Tier details
+
+<Tabs>
+  <Tab title="Free">
+    The Free tier gives you instant access to a FalkorDB graph database at no cost. It is designed for evaluation, prototyping, and learning — no credit card required.
+
+    **What's included:**
+
+    - Multi-graph support and multi-tenancy
+    - Graph access control
+    - 100 MB of storage
+    - Deploy on AWS or GCP
+    - Community support
+
+    **Limitations:**
+
+    - No TLS encryption
+    - No automated backups
+    - No high availability or cluster deployment
+
+    <Warning>
+      Free instances that are not used for 1 day will be stopped automatically. Instances are deleted after 7 days of inactivity. Contact [sales](https://www.falkordb.com/get-a-demo/) if you need an extension.
+    </Warning>
+
+    When your application needs TLS, high availability, or dedicated support, upgrade to a paid tier.
+
+    [Sign up for free](https://app.falkordb.cloud/signup)
+  </Tab>
+  <Tab title="Startup">
+    The Startup tier is a production-ready standalone deployment starting at **$73/month**. It adds TLS and automated backups to the Free tier's features, making it suitable for your first production workload.
+
+    **What's included:**
+
+    - Everything in Free
+    - TLS encryption for all connections
+    - Automated backups every 12 hours
+    - Deploy on AWS or GCP
+    - Community support
+
+    **Pricing:**
+
+    Startup is billed by memory usage. Each GB of RAM costs **$0.100/hour**, approximately $73/month per GB (based on 730 hours/month). Your maximum graph dataset size is 75% of your allocated RAM.
+
+    | Instance size (RAM) | Max graph dataset | Monthly cost |
+    | :--- | :--- | ---: |
+    | 1 GB | 0.75 GB | ~$73/month |
+    | 2 GB | 1.5 GB | ~$146/month |
+
+    <Tip>
+      Use the [graph size calculator](https://www.falkordb.com/graph-database-graph-size-calculator/) to estimate the instance size you need before signing up.
+    </Tip>
+
+    <Note>Prices are subject to change.</Note>
+
+    When you need high availability, cluster deployment, or 24/7 support, upgrade to Pro.
+
+    [Sign up for Startup](https://app.falkordb.cloud/signup)
+  </Tab>
+  <Tab title="Pro">
+    The Pro tier is built for production workloads that require high availability and scalability, starting at **$350/month**. It adds cluster deployment, multi-zone distribution, continuous persistence, and 24/7 support.
+
+    **What's included:**
+
+    - Everything in Startup
+    - Cluster deployment
+    - High Availability (HA) with primary and replica nodes
+    - Multi-zone deployment
+    - Scalability
+    - Continuous Persistence (AOF + Snapshot)
+    - Automated backups every 12 hours
+    - 24/7 dedicated support
+    - Deploy on AWS or GCP
+
+    **Pricing:**
+
+    Pro is billed by **Core/Hour** and **Memory GB/Hour**. You pay $0.200 per Core/Hour and $0.01 per Memory GB/Hour.
+
+    **Standalone instances:**
+
+    | Instance type | Cores | Memory | Max dataset | Monthly cost |
+    | :--- | :---: | :---: | :---: | ---: |
+    | E2-standard-2 / m6i.large | 2 | 8 GB | 6 GB | $350.40 |
+    | E2-standard-4 / m6i.xlarge | 4 | 16 GB | 12 GB | $700.80 |
+    | E2-standard-8 / m6i.2xlarge | 8 | 32 GB | 24 GB | $1,401.60 |
+    | E2-highmem-2 / r6i.large | 2 | 16 GB | 12 GB | $408.80 |
+    | E2-highmem-4 / r6i.xlarge | 4 | 32 GB | 24 GB | $817.60 |
+    | E2-highmem-8 / r6i.2xlarge | 8 | 64 GB | 48 GB | $1,635.20 |
+    | m6i.4xlarge | 16 | 64 GB | 48 GB | $2,803.20 |
+    | m6i.8xlarge | 32 | 128 GB | 96 GB | $5,606.40 |
+
+    **Replicated (High Availability) instances:**
+
+    Replicated deployments include one primary and one replica. Cores and memory shown are per instance.
+
+    | Instance type | Cores | Memory | Max dataset | Monthly cost |
+    | :--- | :---: | :---: | :---: | ---: |
+    | E2-standard-2 / m6i.large | 2 | 8 GB | 6 GB | $1,007.40 |
+    | E2-standard-4 / m6i.xlarge | 4 | 16 GB | 12 GB | $1,708.20 |
+    | E2-standard-8 / m6i.2xlarge | 8 | 32 GB | 24 GB | $3,109.80 |
+    | E2-highmem-2 / r6i.large | 2 | 16 GB | 12 GB | $1,124.20 |
+    | E2-highmem-4 / r6i.xlarge | 4 | 32 GB | 24 GB | $1,941.80 |
+    | E2-highmem-8 / r6i.2xlarge | 8 | 64 GB | 48 GB | $3,577.00 |
+    | m6i.4xlarge | 16 | 64 GB | 48 GB | $5,913.00 |
+    | m6i.8xlarge | 32 | 128 GB | 96 GB | $11,519.40 |
+
+    <Note>
+      Replicated deployments include an additional 2 cores and 2 GB for the replication sentinel and cluster rebalancer component. Prices are subject to change.
+    </Note>
+
+    <Tip>
+      Use the [graph size calculator](https://www.falkordb.com/graph-database-graph-size-calculator/) to estimate your instance size.
+    </Tip>
+
+    When you need VPC peering, advanced monitoring, or a dedicated account manager, upgrade to Enterprise.
+
+    [Sign up for Pro](https://app.falkordb.cloud/signup)
+  </Tab>
+  <Tab title="Enterprise">
+    The Enterprise tier is designed for mission-critical applications that require the highest levels of security, availability, and dedicated operational support. Pricing is **custom** based on your configuration.
+
+    **What's included:**
+
+    - Every feature from all lower tiers
+    - VPC Peering for private network access
+    - Advanced Monitoring
+    - Dedicated Account Manager
+    - Automated backups every hour
+    - Dedicated support with custom SLAs
+    - Deploy on AWS, GCP, or Azure (BYOC)
+    - Tailored deployment configurations
+
+    Deployment configurations are customized to your infrastructure, scale, and compliance requirements. Pricing is calculated based on your specific configuration of cores, memory, and enterprise components.
+
+    <Info>
+      See the [Enterprise page](/cloud/enterprise) for full details on security features, deployment options, and how to get started.
+    </Info>
+
+    [Contact sales for Enterprise pricing](mailto:info@falkordb.com)
+  </Tab>
+</Tabs>
+
+## Billing setup
+
+Before subscribing to any paid tier, you must set up billing. This takes two steps:
+
+<Steps>
+  <Step title="Create a billing account">
+    Go to [app.falkordb.cloud/billing](https://app.falkordb.cloud/billing) and create your billing account.
+  </Step>
+  <Step title="Enter your billing information">
+    Add your payment details. You can then subscribe to any paid plan immediately.
+  </Step>
+</Steps>
+
+## Ready to get started?
+
+[Sign up at app.falkordb.cloud](https://app.falkordb.cloud/signup) to create your account and deploy your first FalkorDB instance.

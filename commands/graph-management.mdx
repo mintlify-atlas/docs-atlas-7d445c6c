@@ -1,0 +1,588 @@
+---
+title: "Management commands"
+description: "Create, delete, copy, and list graphs. Inspect running queries, memory usage, and manage data integrity constraints with FalkorDB management commands."
+---
+
+## GRAPH.DELETE
+
+Completely removes a graph and all of its entities (nodes and relationships).
+
+**Syntax**
+
+```bash
+GRAPH.DELETE graph_name
+```
+
+**Returns:** String indicating whether the operation succeeded or failed.
+
+<ParamField path="graph_name" type="string" required>
+  The key name of the graph to delete.
+</ParamField>
+
+<Warning>
+`GRAPH.DELETE` removes the entire graph and all its data permanently. To delete individual nodes or relationships, use the Cypher `DELETE` clause inside a `GRAPH.QUERY` instead.
+</Warning>
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.DELETE us_government
+```
+
+```python python
+graph.delete()
+```
+
+```javascript javascript
+await graph.delete();
+```
+
+</CodeGroup>
+
+### Deleting individual nodes
+
+To delete specific nodes or relationships rather than the whole graph, use the Cypher `DELETE` clause:
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.QUERY DEMO_GRAPH "MATCH (x:Y {propname: propvalue}) DELETE x"
+```
+
+```python python
+graph.query("MATCH (x:Y {propname: propvalue}) DELETE x")
+```
+
+```javascript javascript
+await graph.query("MATCH (x:Y {propname: propvalue}) DELETE x");
+```
+
+</CodeGroup>
+
+<Note>
+When you delete a node using the Cypher `DELETE` clause, all of the node's incoming and outgoing relationships are also automatically removed.
+</Note>
+
+---
+
+## GRAPH.LIST
+
+Lists all graph keys in the keyspace.
+
+**Syntax**
+
+```bash
+GRAPH.LIST
+```
+
+**Returns:** Array of graph key names.
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.LIST
+```
+
+```python python
+from falkordb import FalkorDB
+db = FalkorDB(host='localhost', port=6379)
+graphs = db.list_graphs()
+print(graphs)
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const db = await FalkorDB.connect({
+  socket: { host: 'localhost', port: 6379 }
+});
+const graphs = await db.list();
+console.log(graphs);
+```
+
+</CodeGroup>
+
+**Sample output**
+
+```bash
+127.0.0.1:6379> GRAPH.LIST
+1) "G"
+2) "resources"
+3) "players"
+```
+
+---
+
+## GRAPH.COPY
+
+Creates a copy of a graph. While the copy is in progress, the source graph remains fully accessible.
+
+**Syntax**
+
+```bash
+GRAPH.COPY src dest
+```
+
+**Returns:** `OK` on success.
+
+<ParamField path="src" type="string" required>
+  The key name of the source graph.
+</ParamField>
+
+<ParamField path="dest" type="string" required>
+  The key name for the new copy of the graph.
+</ParamField>
+
+<CodeGroup>
+
+```bash Redis CLI
+127.0.0.1:6379> GRAPH.LIST
+(empty array)
+127.0.0.1:6379> GRAPH.QUERY A "CREATE (:Account {number: 516637})"
+1) 1) "Labels added: 1"
+   2) "Nodes created: 1"
+   3) "Properties set: 1"
+   4) "Cached execution: 0"
+   5) "Query internal execution time: 0.588084 milliseconds"
+127.0.0.1:6379> GRAPH.COPY A Z
+"OK"
+127.0.0.1:6379> GRAPH.LIST
+1) "Z"
+2) "telemetry{A}"
+3) "A"
+127.0.0.1:6379> GRAPH.QUERY Z "MATCH (a:Account) RETURN a.number"
+1) 1) "a.number"
+2) 1) 1) (integer) 516637
+3) 1) "Cached execution: 0"
+   2) "Query internal execution time: 0.638375 milliseconds"
+```
+
+```python python
+# Create graph 'A'
+graph_a = db.select_graph('A')
+result = graph_a.query('CREATE (:Account {number: 516637})')
+
+# Copy graph 'A' to 'Z'
+graph_z = graph_a.copy('Z')
+
+# Query graph 'Z'
+result = graph_z.query('MATCH (a:Account) RETURN a.number')
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const client = await FalkorDB.connect();
+
+// Create graph 'A'
+const graphA = client.selectGraph('A');
+await graphA.query("CREATE (:Account {number: 516637})");
+
+// Copy graph 'A' to 'Z'
+await client.copyGraph('A', 'Z');
+
+// Query graph 'Z'
+const graphZ = client.selectGraph('Z');
+const result = await graphZ.query("MATCH (a:Account) RETURN a.number");
+console.log(result);
+```
+
+</CodeGroup>
+
+---
+
+## GRAPH.INFO
+
+Returns information and statistics about currently running and waiting queries.
+
+**Syntax**
+
+```bash
+GRAPH.INFO [RunningQueries | WaitingQueries]
+```
+
+**Returns:** List of running and/or waiting queries.
+
+<ParamField path="RunningQueries" type="keyword">
+  Return only currently executing queries.
+</ParamField>
+
+<ParamField path="WaitingQueries" type="keyword">
+  Return only queries waiting in the queue.
+</ParamField>
+
+If no argument is provided, both running and waiting queries are returned.
+
+```bash
+127.0.0.1:6379> GRAPH.INFO
+1) "# Running queries"
+2) (empty array)
+3) "# Waiting queries"
+4) (empty array)
+
+127.0.0.1:6379> GRAPH.INFO RunningQueries
+1) "# Running queries"
+2) (empty array)
+
+127.0.0.1:6379> GRAPH.INFO WaitingQueries
+1) "# Waiting queries"
+2) (empty array)
+```
+
+---
+
+## GRAPH.MEMORY USAGE
+
+Returns detailed memory consumption statistics for a specific graph in megabytes (MB). Useful for debugging, monitoring, and capacity planning.
+
+**Syntax**
+
+```bash
+GRAPH.MEMORY USAGE graph_name [SAMPLES count]
+```
+
+**Returns:** Array of key-value pairs representing memory metrics in MB.
+
+<ParamField path="graph_name" type="string" required>
+  The key name of the graph to inspect.
+</ParamField>
+
+<ParamField path="SAMPLES count" type="integer">
+  Number of samples to take when estimating memory usage. A higher value improves accuracy at the cost of computation time. Defaults to `100`.
+</ParamField>
+
+### Memory metrics
+
+| Metric | Description |
+|---|---|
+| `total_graph_sz_mb` | Total memory consumed by the graph |
+| `label_matrices_sz_mb` | Memory used by label matrices (node label tracking) |
+| `relation_matrices_sz_mb` | Memory used by relationship type matrices (topology tracking) |
+| `amortized_node_block_sz_mb` | Memory used by nodes (amortized node storage) |
+| `amortized_node_storage_sz_mb` | Memory used for node storage (alternative naming) |
+| `amortized_node_attributes_by_label_sz_mb` | Memory used by node attributes split by label |
+| `amortized_unlabeled_nodes_attributes_sz_mb` | Memory used by unlabeled node attributes |
+| `amortized_edge_block_sz_mb` | Memory used by edges (amortized edge storage) |
+| `amortized_edge_storage_sz_mb` | Memory used for relationship storage (alternative naming) |
+| `amortized_edge_attributes_by_type_sz_mb` | Memory used by edge attributes split by relationship type |
+| `indices_sz_mb` | Memory consumed by indices |
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.MEMORY USAGE myGraph
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const db = await FalkorDB.connect({
+  socket: { host: 'localhost', port: 6379 }
+});
+const graph = db.selectGraph('myGraph');
+const memoryInfo = await graph.memoryUsage();
+console.log(memoryInfo);
+```
+
+</CodeGroup>
+
+**With sampling**
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.MEMORY USAGE myGraph SAMPLES 500
+```
+
+```javascript javascript
+const memoryInfo = await graph.memoryUsage({ samples: 500 });
+console.log(memoryInfo);
+```
+
+</CodeGroup>
+
+**Sample output**
+
+```bash
+127.0.0.1:6379> GRAPH.MEMORY USAGE flights
+ 1) "total_graph_sz_mb"
+ 2) (integer) 1086
+ 3) "label_matrices_sz_mb"
+ 4) (integer) 96
+ 5) "relation_matrices_sz_mb"
+ 6) (integer) 64
+ 7) "amortized_node_storage_sz_mb"
+ 8) (integer) 120
+ 9) "amortized_edge_storage_sz_mb"
+10) (integer) 54
+11) "indices_sz_mb"
+12) (integer) 752
+```
+
+---
+
+## GRAPH.CONSTRAINT CREATE
+
+Creates a graph constraint — a rule enforced on nodes or relationships to guarantee a certain structure of the data.
+
+**Syntax**
+
+```bash
+GRAPH.CONSTRAINT CREATE key
+  MANDATORY|UNIQUE
+  NODE label | RELATIONSHIP reltype
+  PROPERTIES propCount prop [prop...]
+```
+
+**Returns:** `PENDING` if the constraint creation was initiated, or an error.
+
+<ParamField path="key" type="string" required>
+  The key name of the graph.
+</ParamField>
+
+<ParamField path="MANDATORY | UNIQUE" type="keyword" required>
+  The constraint type. `MANDATORY` enforces that the listed properties exist on all matching entities. `UNIQUE` enforces that no two matching entities share the same combination of property values.
+</ParamField>
+
+<ParamField path="NODE label | RELATIONSHIP reltype" type="string" required>
+  The entity type (`NODE` or `RELATIONSHIP`) and the label or relationship type on which to enforce the constraint.
+</ParamField>
+
+<ParamField path="propCount" type="integer" required>
+  The number of property names that follow. Valid values are 1–255.
+</ParamField>
+
+<ParamField path="prop" type="string" required>
+  One or more property names to include in the constraint.
+</ParamField>
+
+### Constraint types
+
+**Mandatory constraints** enforce that every node or relationship of a given label or type has a value for each specified property. Any attempt to create or update an entity that would leave a required property missing will fail.
+
+**Unique constraints** enforce that no two entities of the same label or type share the same combination of values for the specified properties.
+
+<Note>
+A unique constraint requires an exact-match index on the same label and properties to exist before the constraint can be created. Constraints are created asynchronously; during creation their status is `UNDER CONSTRUCTION`. Once all existing data is verified, the status becomes `OPERATIONAL`. If a conflict is found, the status is set to `FAILED`.
+</Note>
+
+### Create a unique constraint
+
+```bash
+redis> GRAPH.QUERY g "CREATE INDEX FOR (p:Person) ON (p.first_name, p.last_name)"
+redis> GRAPH.CONSTRAINT CREATE g UNIQUE NODE Person PROPERTIES 2 first_name last_name
+# Output: PENDING
+```
+
+<CodeGroup>
+
+```python python
+from falkordb import FalkorDB
+client = FalkorDB()
+graph = client.select_graph('g')
+graph.query("CREATE INDEX FOR (p:Person) ON (p.first_name, p.last_name)")
+result = client.create_constraint('g', 'UNIQUE', 'NODE', 'Person', ['first_name', 'last_name'])
+print(result)
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const client = await FalkorDB.connect();
+const graph = client.selectGraph('g');
+await graph.query("CREATE INDEX FOR (p:Person) ON (p.first_name, p.last_name)");
+const result = await client.createConstraint('g', 'UNIQUE', 'NODE', 'Person', ['first_name', 'last_name']);
+console.log(result);
+```
+
+</CodeGroup>
+
+### Create a mandatory constraint on a relationship type
+
+```bash
+redis> GRAPH.CONSTRAINT CREATE g MANDATORY RELATIONSHIP Visited PROPERTIES 1 date
+# Output: PENDING
+```
+
+<CodeGroup>
+
+```python python
+result = client.create_constraint('g', 'MANDATORY', 'RELATIONSHIP', 'Visited', ['date'])
+print(result)
+```
+
+```javascript javascript
+const result = await client.createConstraint('g', 'MANDATORY', 'RELATIONSHIP', 'Visited', ['date']);
+console.log(result);
+```
+
+</CodeGroup>
+
+### List all constraints
+
+To list all constraints on a graph, use the `db.constraints()` procedure:
+
+<CodeGroup>
+
+```bash Redis CLI
+redis> GRAPH.RO_QUERY g "call db.constraints()"
+```
+
+```python python
+result = graph.ro_query("call db.constraints()")
+print(result)
+```
+
+```javascript javascript
+const result = await graph.ro_query("call db.constraints()");
+console.log(result);
+```
+
+</CodeGroup>
+
+---
+
+## GRAPH.CONSTRAINT DROP
+
+Deletes a constraint from a graph.
+
+**Syntax**
+
+```bash
+GRAPH.CONSTRAINT DROP key
+  MANDATORY|UNIQUE
+  NODE label | RELATIONSHIP reltype
+  PROPERTIES propCount prop [prop...]
+```
+
+**Returns:** `OK` on success, or an error.
+
+<ParamField path="key" type="string" required>
+  The key name of the graph.
+</ParamField>
+
+<ParamField path="MANDATORY | UNIQUE" type="keyword" required>
+  The type of the constraint to remove.
+</ParamField>
+
+<ParamField path="NODE label | RELATIONSHIP reltype" type="string" required>
+  The entity type and label or relationship type for the constraint to remove.
+</ParamField>
+
+<ParamField path="propCount" type="integer" required>
+  The number of property names that follow.
+</ParamField>
+
+<ParamField path="prop" type="string" required>
+  The property names the constraint was defined over.
+</ParamField>
+
+```bash
+redis> GRAPH.CONSTRAINT DROP g UNIQUE NODE Person PROPERTIES 2 first_name last_name
+# Output: OK
+```
+
+<CodeGroup>
+
+```python python
+from falkordb import FalkorDB
+client = FalkorDB()
+result = client.drop_constraint('g', 'UNIQUE', 'NODE', 'Person', ['first_name', 'last_name'])
+print(result)
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const client = await FalkorDB.connect();
+const result = await client.dropConstraint('g', 'UNIQUE', 'NODE', 'Person', ['first_name', 'last_name']);
+console.log(result);
+```
+
+</CodeGroup>
+
+---
+
+## ACL commands
+
+FalkorDB exposes ACL (Access Control List) commands for managing user permissions at a granular level.
+
+**Syntax**
+
+```bash
+ACL [SUBCOMMAND] [arg1] [arg2] ...
+```
+
+<Note>
+ACL commands are available only to users with administrative privileges.
+</Note>
+
+### ACL SETUSER
+
+Defines or updates a user's permissions.
+
+```bash
+ACL SETUSER username [rule1] [rule2] ...
+```
+
+**Rules:**
+
+| Rule | Description |
+|---|---|
+| `on` / `off` | Enable or disable the user account |
+| `nopass` | Allow access without a password |
+| `>password` | Set a password for the user |
+| `~pattern` | Restrict access to graphs matching the given key pattern |
+| `+command` | Grant permission to execute a specific command |
+| `-command` | Deny permission to execute a specific command |
+
+```bash
+ACL SETUSER john on >password123 +GRAPH.LIST +GRAPH.RO_QUERY ~*
+```
+
+### ACL GETUSER
+
+Retrieves details about a specific user.
+
+```bash
+ACL GETUSER username
+```
+
+```bash
+> ACL GETUSER john
+1) "on"
+2) ">password123"
+3) "+GRAPH.LIST"
+4) "+GRAPH.RO_QUERY"
+5) "~*"
+```
+
+### ACL DELUSER
+
+Deletes a user from the ACL.
+
+```bash
+ACL DELUSER username
+```
+
+### ACL LIST
+
+Lists all users currently configured in the ACL.
+
+```bash
+> ACL LIST
+1) "admin"
+2) "john"
+3) "guest"
+```
+
+### ACL LOG
+
+Displays a log of recent ACL-related events such as authentication attempts or rule changes. The optional `count` argument limits the number of entries returned.
+
+```bash
+ACL LOG [count]
+```
+
+```bash
+> ACL LOG 10
+```
+
+<Warning>
+Use specific key patterns and command grants to enforce the principle of least privilege. Avoid using `nopass` in production environments.
+</Warning>

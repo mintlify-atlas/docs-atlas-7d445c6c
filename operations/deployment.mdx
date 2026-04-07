@@ -1,0 +1,396 @@
+---
+title: 'Deployment'
+description: 'Deploy FalkorDB using Docker, Docker Compose, Railway, Lightning.AI, or FalkorDBLite for embedded use. Covers all deployment options from quick-start to production.'
+---
+
+FalkorDB ships as Docker images and can be deployed on PaaS platforms or embedded in your application using FalkorDBLite.
+
+## Docker images
+
+FalkorDB provides three Docker images depending on your use case.
+
+| Image | Contents | Ports | Use case |
+|---|---|---|---|
+| `falkordb/falkordb` | Server + Browser UI | 6379, 3000 | Development, quick start |
+| `falkordb/falkordb-server` | Server only | 6379 | Production deployments |
+| `falkordb/falkordb-browser` | Browser UI only | 3000 | Separate browser deployment |
+
+Port `6379` is the Redis-compatible server port. Port `3000` is the FalkorDB Browser web UI.
+
+<Tabs>
+  <Tab title="Docker">
+
+### Development (with browser)
+
+```bash
+docker run -p 6379:6379 -p 3000:3000 -it --rm falkordb/falkordb:latest
+```
+
+Access the browser at `http://localhost:3000`.
+
+### Production (server only)
+
+```bash
+docker run -p 6379:6379 -it --rm falkordb/falkordb-server:latest
+```
+
+### With authentication
+
+```bash
+docker run -p 6379:6379 -p 3000:3000 -it \
+  -e REDIS_ARGS="--requirepass yourpassword" \
+  --rm falkordb/falkordb:latest
+```
+
+### With custom configuration
+
+```bash
+docker run -p 6379:6379 -p 3000:3000 -it \
+  -e REDIS_ARGS="--requirepass yourpassword" \
+  -e FALKORDB_ARGS="THREAD_COUNT 4 TIMEOUT 5000" \
+  --rm falkordb/falkordb:latest
+```
+
+  </Tab>
+  <Tab title="Docker Compose">
+
+### Basic setup
+
+```yaml
+version: '3.8'
+
+services:
+  falkordb:
+    image: falkordb/falkordb:latest
+    container_name: falkordb
+    ports:
+      - "6379:6379"
+      - "3000:3000"
+    environment:
+      - REDIS_ARGS=--requirepass falkordb
+      - FALKORDB_ARGS=THREAD_COUNT 4
+    restart: unless-stopped
+```
+
+```bash
+docker-compose up -d
+```
+
+### Production setup with persistence
+
+```yaml
+version: '3.8'
+
+services:
+  falkordb:
+    image: falkordb/falkordb-server:latest
+    container_name: falkordb-server
+    ports:
+      - "6379:6379"
+    environment:
+      - REDIS_ARGS=--requirepass ${FALKORDB_PASSWORD:-falkordb} --appendonly yes
+      - FALKORDB_ARGS=THREAD_COUNT 8 TIMEOUT_MAX 30000
+    volumes:
+      - falkordb_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  falkordb_data:
+    driver: local
+```
+
+```bash
+FALKORDB_PASSWORD=your-secure-password docker-compose up -d
+```
+
+### Separate server and browser
+
+```yaml
+version: '3.8'
+
+services:
+  falkordb-server:
+    image: falkordb/falkordb-server:latest
+    container_name: falkordb-server
+    ports:
+      - "6379:6379"
+    environment:
+      - REDIS_ARGS=--requirepass falkordb
+      - FALKORDB_ARGS=THREAD_COUNT 4
+    volumes:
+      - falkordb_data:/data
+    restart: unless-stopped
+    networks:
+      - falkordb-network
+
+  falkordb-browser:
+    image: falkordb/falkordb-browser:latest
+    container_name: falkordb-browser
+    ports:
+      - "3000:3000"
+    environment:
+      - FALKORDB_URL=redis://falkordb-server:6379
+      - FALKORDB_PASSWORD=falkordb
+    depends_on:
+      - falkordb-server
+    restart: unless-stopped
+    networks:
+      - falkordb-network
+
+volumes:
+  falkordb_data:
+    driver: local
+
+networks:
+  falkordb-network:
+    driver: bridge
+```
+
+### Common Docker Compose commands
+
+```bash
+# Start services in detached mode
+docker-compose up -d
+
+# View logs
+docker-compose logs -f falkordb
+
+# Stop services
+docker-compose stop
+
+# Stop and remove containers
+docker-compose down
+
+# Stop and remove containers with volumes (WARNING: deletes data)
+docker-compose down -v
+
+# Check service status
+docker-compose ps
+
+# Execute commands in running container
+docker-compose exec falkordb redis-cli
+```
+
+  </Tab>
+  <Tab title="Railway">
+
+Railway provides verified FalkorDB templates for instant deployment without managing infrastructure.
+
+### Single instance
+
+1. Visit the [FalkorDB Single Instance template](https://railway.com/deploy/falkordb-1?referralCode=skt6b0)
+2. Click **Deploy** and sign in to your Railway account
+3. Railway provisions and deploys your FalkorDB instance automatically
+4. Once deployed, find the `FALKORDB_PASSWORD` in the service variables settings
+
+Default connection details:
+- Host: `falkordb.railway.internal`
+- Port: `16379`
+- Username: `default`
+
+Connect using `redis-cli`:
+
+```bash
+redis-cli -u <FALKORDB_PUBLIC_URL>
+```
+
+### Cluster
+
+1. Visit the [FalkorDB Cluster template](https://railway.com/deploy/falkordb-cluster?referralCode=skt6b0)
+2. Click **Deploy** and sign in
+3. Railway provisions multiple nodes and configures them as a cluster
+
+Connect with cluster mode:
+
+```bash
+export REDISCLI_AUTH="<your-password>"
+redis-cli -c -h <your-railway-cluster-host> -p 6379
+```
+
+Or from Python:
+
+```python
+from falkordb import FalkorDB
+
+db = FalkorDB(
+    host='<your-railway-cluster-host>',
+    port=6379,
+    password='<your-password>'
+)
+
+g = db.select_graph('mygraph')
+result = g.query("CREATE (n:Person {name: 'Bob', age: 25})")
+```
+
+  </Tab>
+  <Tab title="Lightning.AI">
+
+Lightning.AI provides a managed environment for building GenAI applications with FalkorDB.
+
+1. Visit the [FalkorDB Lightning.AI environment](https://lightning.ai/muhammadqadora/environments/build-fast-accurate-genai-apps-advanced-rag-with-falkordb)
+2. Sign in or create an account
+3. Fork or use the environment to start building
+
+The environment includes a pre-configured FalkorDB instance, sample notebooks demonstrating graph-enhanced RAG patterns, and all required dependencies.
+
+### Graph-enhanced RAG example
+
+```python
+from falkordb import FalkorDB
+
+db = FalkorDB(host='localhost', port=6379)
+graph = db.select_graph('knowledge_base')
+
+# Build a knowledge graph
+graph.query("""
+    CREATE (d:Document {id: 'doc1', content: 'FalkorDB is a graph database'}),
+           (t:Topic {name: 'Graph Databases'}),
+           (d)-[:RELATES_TO]->(t)
+""")
+
+# Query with graph context for RAG
+result = graph.query("""
+    MATCH (d:Document)-[:RELATES_TO]->(t:Topic {name: $topic})
+    RETURN d.content
+""", {'topic': 'Graph Databases'})
+```
+
+  </Tab>
+  <Tab title="FalkorDBLite">
+
+FalkorDBLite embeds Redis with the FalkorDB module directly into your application. No external server required. Ideal for local development, testing, CI/CD pipelines, and small applications.
+
+<Tabs>
+  <Tab title="Python">
+
+**Requirements:** Python 3.12+
+
+```bash
+pip install falkordblite
+```
+
+<Note>On macOS, install the OpenMP runtime if you see a `libomp.dylib` error: `brew install libomp`</Note>
+
+```python
+from redislite.falkordb_client import FalkorDB
+
+# Start an embedded FalkorDB instance with persistence
+db = FalkorDB('/tmp/falkordb.db')
+
+g = db.select_graph('social')
+
+g.query('CREATE (p:Person {name: "Alice", age: 30})')
+g.query('CREATE (p:Person {name: "Bob", age: 25})')
+g.query('''
+    MATCH (a:Person {name: "Alice"}), (b:Person {name: "Bob"})
+    CREATE (a)-[r:KNOWS]->(b)
+''')
+
+result = g.query('MATCH (p:Person) RETURN p.name, p.age')
+for row in result.result_set:
+    print(row)
+```
+
+Data persists between sessions when you use the same database file path.
+
+  </Tab>
+  <Tab title="TypeScript">
+
+**Requirements:** Node.js 20+. Linux x64 and macOS arm64 are supported; Windows users should run under WSL2.
+
+```bash
+npm install falkordblite
+```
+
+```ts
+import { FalkorDB } from 'falkordblite';
+
+const db = await FalkorDB.open();
+const graph = db.selectGraph('quickstart');
+
+await graph.query('CREATE (p:Person {name: "Ada"})');
+const result = await graph.roQuery('MATCH (p:Person) RETURN p.name');
+console.log(result.data); // => [ [ 'Ada' ] ]
+
+await db.close();
+```
+
+### Persist data between runs
+
+```ts
+const db = await FalkorDB.open({ path: '/tmp/falkordb-lite' });
+const graph = db.selectGraph('inventory');
+await graph.query('CREATE (:Product {id: 1, name: "Laptop"})');
+await db.close();
+```
+
+### Migrate to a remote FalkorDB server
+
+```ts
+// Embedded (development)
+import { FalkorDB } from 'falkordblite';
+const db = await FalkorDB.open();
+
+// Remote (production) — same graph logic, swap the connection
+import { FalkorDB as RemoteFalkorDB } from 'falkordb';
+const remote = await RemoteFalkorDB.connect({
+  socket: { host: '127.0.0.1', port: 6379 },
+});
+```
+
+  </Tab>
+</Tabs>
+
+<Warning>FalkorDBLite is designed for development, testing, and small single-process apps. For production workloads or multi-user deployments, use [FalkorDB Cloud](https://app.falkordb.cloud), Docker, or Kubernetes.</Warning>
+
+  </Tab>
+</Tabs>
+
+## Environment variables
+
+### `REDIS_ARGS`
+
+Pass arguments directly to the Redis server:
+
+```yaml
+environment:
+  - REDIS_ARGS=--requirepass mypassword --maxmemory 1gb --appendonly yes
+```
+
+Common arguments:
+- `--requirepass <password>` — Set authentication password
+- `--appendonly yes` — Enable AOF persistence
+- `--appendfsync everysec` — AOF sync frequency
+- `--maxmemory <bytes>` — Maximum memory limit
+- `--maxmemory-policy <policy>` — Eviction policy (e.g., `allkeys-lru`)
+
+### `FALKORDB_ARGS`
+
+Pass configuration to the FalkorDB module:
+
+```yaml
+environment:
+  - FALKORDB_ARGS=THREAD_COUNT 4 CACHE_SIZE 25 TIMEOUT_MAX 10000
+```
+
+## Production best practices
+
+<CardGroup cols={2}>
+  <Card title="Use environment variables" icon="lock">
+    Store passwords in `.env` files. Reference them in `docker-compose.yml` with `${FALKORDB_PASSWORD}`.
+  </Card>
+  <Card title="Enable persistence" icon="database">
+    Always mount a named volume at `/data` for production data. See [Persistence](/operations/persistence) for details.
+  </Card>
+  <Card title="Set resource limits" icon="gauge">
+    Prevent resource exhaustion with `deploy.resources.limits` in Docker Compose.
+  </Card>
+  <Card title="Pin image versions" icon="tag">
+    Use specific tags (e.g., `falkordb/falkordb-server:4.0.0`) for stable, reproducible deployments.
+  </Card>
+</CardGroup>

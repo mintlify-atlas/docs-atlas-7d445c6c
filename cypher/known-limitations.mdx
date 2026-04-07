@@ -1,0 +1,128 @@
+---
+title: "Known limitations"
+description: "Known behavioral differences between FalkorDB's Cypher implementation and the OpenCypher standard, including workarounds."
+---
+
+FalkorDB implements a growing subset of the [OpenCypher specification](https://opencypher.org/resources) (version 9). This page documents current limitations and deviations from the standard.
+
+## Relationship uniqueness in patterns
+
+When a relationship in a MATCH pattern is not referenced elsewhere in the query, FalkorDB only verifies that at least one matching relationship exists rather than operating on every matching relationship.
+
+Consider a graph with 2 nodes and 2 relationships between them:
+
+```cypher
+CREATE (a)-[:e {val: '1'}]->(b), (a)-[:e {val: '2'}]->(b)
+```
+
+Counting explicitly-referenced edges returns the expected value of 2:
+
+```cypher
+MATCH (a)-[e]->(b) RETURN COUNT(e)
+```
+
+However, counting the destination node without explicitly referencing the relationship returns 1 instead of 2:
+
+```cypher
+MATCH (a)-[e]->(b) RETURN COUNT(b)
+```
+
+**Workarounds** — reference the relationship alias elsewhere in the query:
+
+```cypher
+MATCH (a)-[e]->(b) WHERE ID(e) >= 0 RETURN COUNT(b)
+```
+
+```cypher
+MATCH (a)-[e]->(b) RETURN COUNT(b), e.dummyval
+```
+
+## LIMIT does not affect eager operations
+
+When `LIMIT` is introduced in a `WITH` or `RETURN` clause, it should restrict all preceding operations. Currently it does not affect eager operations.
+
+For example, the following query should create 1 node but currently creates 3:
+
+```cypher
+UNWIND [1, 2, 3] AS value
+CREATE (a {property: value})
+RETURN a LIMIT 1
+```
+
+This limitation affects all eager operations: `CREATE`, `SET`, `DELETE`, `MERGE`, and projections with aggregate functions.
+
+## Indexing: no support for not-equal filters
+
+FalkorDB can introduce index scans when a filter is specified on an indexed label-property pair. However, the index implementation does not handle `<>` (not-equal) filters — queries using `<>` fall back to a full label scan even when an index exists.
+
+Use `GRAPH.EXPLAIN` to inspect whether an index scan is used:
+
+```cypher
+GRAPH.EXPLAIN social "MATCH (p:person) WHERE p.id < 5 RETURN p"
+```
+
+```
+Results
+    Project
+        Index Scan | (p:person)
+```
+
+## Cypher coverage summary
+
+The following table summarizes the current coverage of Cypher features.
+
+### Types
+
+| Category | Supported | Unsupported |
+|----------|-----------|-------------|
+| Structural | Nodes, Relationships, Path variables | — |
+| Composite | Lists, Maps, Temporal types | — |
+| Literal | Integers (64-bit), Doubles (64-bit), Strings, Booleans | Hexadecimal and octal numerics |
+
+### Clauses
+
+| Category | Supported | Unsupported |
+|----------|-----------|-------------|
+| Reading | `MATCH`, `OPTIONAL MATCH` | Label expressions |
+| Projecting | `RETURN`, `AS`, `WITH`, `UNWIND` | — |
+| Sub-clauses | `WHERE`, `ORDER BY`, `SKIP`, `LIMIT` | — |
+| Writing | `CREATE`, `DELETE` (DETACH), `SET`, `REMOVE` | — |
+| Read/Write | `MERGE`, `CALL` (procedures) | — |
+| Set operations | `UNION`, `UNION ALL` | — |
+
+<Note>
+FalkorDB implements `DETACH DELETE` semantics: deleting a node automatically removes all its relationships, making the standard `DELETE` behavior equivalent to `DETACH DELETE`.
+</Note>
+
+### Functions
+
+| Category | Supported | Unsupported |
+|----------|-----------|-------------|
+| All built-in functions | See [Functions reference](/cypher/functions) | Temporal arithmetic functions, user-defined functions |
+
+### Operators
+
+| Category | Supported | Unsupported |
+|----------|-----------|-------------|
+| String | `STARTS WITH`, `ENDS WITH`, `CONTAINS` | Regex operator |
+| Boolean | `AND`, `OR`, `NOT`, `XOR` | — |
+| Mathematical | All standard arithmetic operators | — |
+
+## Query parameters
+
+Parameters are supported using the `CYPHER` prefix syntax:
+
+```cypher
+CYPHER name_param = "Niccolò Machiavelli" birth_year_param = 1469
+MATCH (p:Person {name: $name_param, birth_year: $birth_year_param})
+RETURN p
+```
+
+Each FalkorDB client library exposes a language-appropriate API for passing parameters without the `CYPHER` prefix.
+
+## Non-Cypher commands
+
+- `GRAPH.EXPLAIN` — prints the execution plan for a query without running it.
+- `GRAPH.PROFILE` — runs the query and returns detailed execution metrics.
+- `GRAPH.DELETE` — removes an entire graph and all associated keys.
+- Schema queries (e.g., listing all labels) are not supported as Cypher queries; use the `labels()` and `type()` scalar functions or the `db.labels()` and `db.relationshipTypes()` procedures instead.

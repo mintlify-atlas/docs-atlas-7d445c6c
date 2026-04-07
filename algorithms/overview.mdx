@@ -1,0 +1,72 @@
+---
+title: "Graph algorithms"
+description: "FalkorDB provides a suite of high-performance graph algorithms accessible via the CALL algo.<name>() interface, built for speed and scalability using matrix-based computation."
+---
+
+## Overview
+
+FalkorDB's graph algorithms are optimized for high-performance analytics on large graphs. They are invoked using the `CALL algo.<name>()` procedure interface and return results as streams of records that can be composed with standard Cypher queries.
+
+### Matrix-based computation
+
+All algorithms are implemented using sparse matrix operations. Graph structure is represented as adjacency matrices, enabling vectorized computation and efficient memory use. This design allows algorithms to scale to graphs with millions of nodes and edges while maintaining low latency.
+
+Key benefits:
+
+- Constant-time edge traversal via matrix indexing
+- Efficient memory layout for sparse graphs
+- Parallelizable operations across matrix rows/columns
+
+## Available algorithms
+
+<Columns cols={2}>
+  <Card title="Pathfinding" icon="route" href="/algorithms/pathfinding">
+    BFS, shortest paths (SPpaths, SSpaths), and minimum spanning forest (MSF).
+  </Card>
+  <Card title="Centrality" icon="chart-bar" href="/algorithms/centrality">
+    PageRank and betweenness centrality for identifying influential nodes.
+  </Card>
+  <Card title="Community detection" icon="users" href="/algorithms/community-detection">
+    Weakly connected components (WCC) and label propagation (CDLP).
+  </Card>
+</Columns>
+
+## Algorithm reference
+
+### Pathfinding
+
+| Algorithm | Procedure | Description |
+|-----------|-----------|-------------|
+| BFS | `algo.bfs(src, max_depth, rel)` | Breadth-first traversal from a source node |
+| Shortest paths | `algo.SPpaths({...})` | Shortest paths between a source and target node |
+| Single source paths | `algo.SSpaths({...})` | All shortest paths from a single source node |
+| Minimum spanning forest | `algo.MSF([config])` | Minimum spanning forest across all connected components |
+
+### Centrality
+
+| Algorithm | Procedure | Description |
+|-----------|-----------|-------------|
+| PageRank | `pagerank.stream([label], [rel])` | Node importance based on incoming link structure |
+| Betweenness centrality | `algo.betweenness([config])` | Node importance based on shortest path frequency |
+
+### Community detection
+
+| Algorithm | Procedure | Description |
+|-----------|-----------|-------------|
+| Weakly connected components | `algo.WCC([config])` | Groups of nodes reachable from each other ignoring edge direction |
+| Label propagation | `algo.labelPropagation([config])` | Community detection via iterative label propagation |
+
+## Usage pattern
+
+All algorithms follow the same invocation pattern:
+
+```cypher
+MATCH (n:Label {property: value})
+CALL algo.<name>(n, ...)
+YIELD result1, result2
+RETURN result1, result2
+```
+
+<Note>
+  For path expressions like `shortestPath()` used inline in Cypher queries, refer to the [Cypher path functions](/cypher/functions) documentation instead.
+</Note>

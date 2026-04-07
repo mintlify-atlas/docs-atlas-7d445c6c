@@ -1,0 +1,260 @@
+---
+title: 'Monitoring'
+description: 'Monitor FalkorDB using OpenTelemetry distributed tracing, GRAPH.SLOWLOG for slow query analysis, and GRAPH.PROFILE for query execution profiling.'
+---
+
+FalkorDB provides several complementary monitoring capabilities: distributed tracing via OpenTelemetry, slow query logging with `GRAPH.SLOWLOG`, and per-query profiling with `GRAPH.PROFILE`.
+
+## OpenTelemetry tracing
+
+The `falkordb-py` client integrates with OpenTelemetry to provide distributed tracing for graph database operations.
+
+### Installation
+
+```bash
+pip install falkordb
+pip install opentelemetry-distro
+pip install opentelemetry-instrumentation-redis
+pip install opentelemetry-exporter-otlp
+pip install opentelemetry-sdk
+```
+
+Or with Poetry:
+
+```bash
+poetry add falkordb opentelemetry-distro opentelemetry-instrumentation-redis \
+  opentelemetry-exporter-otlp opentelemetry-sdk
+```
+
+### Basic setup
+
+<Steps>
+  <Step title="Configure the tracer provider">
+
+```python
+from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import ConsoleSpanExporter, BatchSpanProcessor
+
+resource = Resource.create({
+    "service.name": "falkordb-app",
+    "service.version": "1.0.0",
+    "environment": "production"
+})
+
+provider = TracerProvider(resource=resource)
+provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
+trace.set_tracer_provider(provider)
+
+tracer = trace.get_tracer(__name__)
+```
+
+  </Step>
+  <Step title="Connect to FalkorDB">
+
+```python
+import falkordb
+
+db = falkordb.FalkorDB(
+    host='localhost',
+    port=6379,
+    username='your_username',
+    password='your_password'
+)
+g = db.select_graph('my-graph')
+```
+
+  </Step>
+  <Step title="Wrap operations in spans">
+
+```python
+from opentelemetry.trace import Status, StatusCode
+
+with tracer.start_as_current_span("falkordb.query") as span:
+    span.set_attribute("db.system", "falkordb")
+    span.set_attribute("db.name", "my-graph")
+
+    query = "CREATE (n:Person {name: 'Alice'}) RETURN n"
+    span.set_attribute("db.statement", query)
+
+    try:
+        result = g.query(query).result_set
+        span.set_attribute("db.result.count", len(result))
+        span.set_status(Status(StatusCode.OK))
+    except Exception as e:
+        span.set_attribute("error.message", str(e))
+        span.set_status(Status(StatusCode.ERROR))
+        raise
+```
+
+  </Step>
+</Steps>
+
+### Exporter configuration
+
+<Tabs>
+  <Tab title="Console (development)">
+
+```python
+from opentelemetry.sdk.trace.export import ConsoleSpanExporter, BatchSpanProcessor
+
+provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
+```
+
+  </Tab>
+  <Tab title="OTLP (production)">
+
+```python
+from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+
+otlp_exporter = OTLPSpanExporter(
+    endpoint="http://localhost:4317",
+    headers={"api-key": "your-api-key"}
+)
+provider.add_span_processor(BatchSpanProcessor(otlp_exporter))
+```
+
+  </Tab>
+  <Tab title="Jaeger">
+
+```python
+from opentelemetry.exporter.jaeger.thrift import JaegerExporter
+
+jaeger_exporter = JaegerExporter(
+    agent_host_name="localhost",
+    agent_port=6831,
+)
+provider.add_span_processor(BatchSpanProcessor(jaeger_exporter))
+```
+
+  </Tab>
+</Tabs>
+
+### Complete example
+
+```python
+import falkordb
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import ConsoleSpanExporter, BatchSpanProcessor
+
+def setup_telemetry():
+    resource = Resource.create({"service.name": "falkordb-telemetry-demo"})
+    provider = TracerProvider(resource=resource)
+    provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
+    trace.set_tracer_provider(provider)
+    return trace.get_tracer(__name__)
+
+def main():
+    tracer = setup_telemetry()
+
+    try:
+        db = falkordb.FalkorDB(host='localhost', port=6379, username='alice', password='password')
+        g = db.select_graph('telemetry-demo')
+    except Exception as e:
+        print(f"Could not connect to FalkorDB: {e}")
+        return
+
+    with tracer.start_as_current_span("create_person") as span:
+        span.set_attribute("db.system", "falkordb")
+        query = "CREATE (n:Person {name: 'Alice', age: 30}) RETURN n"
+        span.set_attribute("db.statement", query)
+        result = g.query(query).result_set
+        span.set_attribute("db.result.count", len(result))
+
+    with tracer.start_as_current_span("find_persons") as span:
+        span.set_attribute("db.system", "falkordb")
+        query = "MATCH (n:Person) RETURN n.name, n.age"
+        span.set_attribute("db.statement", query)
+        result = g.query(query).result_set
+        span.set_attribute("db.result.count", len(result))
+        print(f"Found {len(result)} persons")
+
+if __name__ == "__main__":
+    main()
+```
+
+### Best practices
+
+- Use descriptive span names that reflect the operation (e.g., `user.create`, `graph.find_by_email`)
+- Always set error status and message on spans when exceptions occur
+- Avoid logging sensitive data in span attributes — log query structure, not parameter values:
+
+```python
+# Good
+span.set_attribute("db.statement", "MATCH (u:User {email: ?}) RETURN u")
+
+# Bad — do not log actual sensitive values
+# span.set_attribute("user.email", "user@example.com")
+```
+
+---
+
+## GRAPH.SLOWLOG
+
+`GRAPH.SLOWLOG` returns the slowest queries recorded for a graph, similar to Redis's `SLOWLOG`. Use this to identify and optimize expensive queries in production.
+
+```bash
+GRAPH.SLOWLOG <graph-name>
+```
+
+Each entry contains:
+- Timestamp of when the query was logged
+- Query execution time in milliseconds
+- The query string itself
+
+Reset the slow log:
+
+```bash
+GRAPH.SLOWLOG <graph-name> RESET
+```
+
+<Tip>Run `GRAPH.SLOWLOG` periodically in production to surface queries that may need indexing or query rewriting.</Tip>
+
+---
+
+## GRAPH.PROFILE
+
+`GRAPH.PROFILE` executes a query and returns a detailed execution plan with per-operation timing. Use this to understand where a specific query spends its time.
+
+```bash
+GRAPH.PROFILE <graph-name> "<cypher-query>"
+```
+
+**Example:**
+
+```bash
+GRAPH.PROFILE mygraph "MATCH (p:Person)-[:KNOWS]->(f:Person) RETURN p.name, f.name"
+```
+
+The response shows each step of the execution plan (index scans, label scans, filter operations, etc.) along with the time spent at each step.
+
+**Typical workflow:**
+
+1. Run `GRAPH.SLOWLOG` to identify slow queries
+2. Run `GRAPH.PROFILE` on those queries to pinpoint the bottleneck
+3. Add indexes with `CREATE INDEX ON :Label(property)` where appropriate
+4. Re-run `GRAPH.PROFILE` to confirm the improvement
+
+---
+
+## Checking persistence and replication status
+
+FalkorDB inherits Redis's `INFO` command for operational metrics:
+
+```bash
+# Overall server info
+redis-cli INFO
+
+# Persistence status (RDB/AOF)
+redis-cli INFO persistence
+
+# Replication status and lag
+redis-cli INFO replication
+
+# Memory usage
+redis-cli INFO memory
+```

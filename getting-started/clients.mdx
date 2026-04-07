@@ -1,0 +1,178 @@
+---
+title: "Client libraries"
+description: "Official FalkorDB client libraries for Python, Node.js, Java, Rust, Go, PHP, and C# with Object-Graph Mapping support and additional community clients."
+---
+
+FalkorDB provides official client libraries for all major languages. Use these clients to connect to FalkorDB, execute Cypher queries, and manage graphs from your application.
+
+## Official clients
+
+<CardGroup cols={2}>
+  <Card title="Python" icon="python" href="https://github.com/falkordb/falkordb-py">
+    **falkordb-py** — MIT license
+
+    ```bash
+    pip install falkordb
+    ```
+
+    [PyPI](https://pypi.python.org/pypi/falkordb) · [Docs](https://falkordb-py.readthedocs.io/en/latest/)
+  </Card>
+  <Card title="JavaScript / TypeScript" icon="js" href="https://github.com/falkordb/falkordb-ts">
+    **falkordb-ts** — MIT license
+
+    ```bash
+    npm install falkordb
+    ```
+
+    [npm](https://www.npmjs.com/package/falkordb) · [Docs](https://www.npmjs.com/package/falkordb)
+  </Card>
+  <Card title="Java" icon="java" href="https://github.com/falkordb/jfalkordb">
+    **jfalkordb** — BSD license
+
+    ```xml
+    <dependency>
+      <groupId>com.falkordb</groupId>
+      <artifactId>jfalkordb</artifactId>
+      <version>0.4.0</version>
+    </dependency>
+    ```
+
+    [Maven](https://search.maven.org/artifact/com.falkordb/jfalkordb) · [Javadocs](https://www.javadoc.io/doc/com.falkordb/jfalkordb)
+  </Card>
+  <Card title="Rust" icon="rust" href="https://github.com/falkordb/falkordb-rs">
+    **falkordb-rs** — MIT license
+
+    ```bash
+    cargo add falkordb
+    ```
+
+    [crates.io](https://crates.io/crates/falkordb) · [docs.rs](https://docs.rs/falkordb/latest/falkordb)
+  </Card>
+  <Card title="Go" icon="golang" href="https://github.com/falkordb/falkordb-go">
+    **falkordb-go** — BSD license
+
+    ```bash
+    go get github.com/FalkorDB/falkordb-go
+    ```
+
+    [GitHub](https://github.com/falkordb/falkordb-go) · [godoc](https://pkg.go.dev/github.com/FalkorDB/falkordb-go)
+  </Card>
+  <Card title="PHP" icon="php" href="https://github.com/FalkorDB/falkordb-php">
+    **falkordb-php** — MIT license
+
+    ```bash
+    composer require falkordb/falkordb-php
+    ```
+
+    [GitHub](https://github.com/FalkorDB/falkordb-php)
+  </Card>
+  <Card title="C#" icon="microsoft" href="https://github.com/falkordb/NFalkorDB">
+    **NFalkorDB** — Apache-2.0 license
+
+    ```bash
+    dotnet add package NFalkorDB
+    ```
+
+    [NuGet](https://www.nuget.org/packages/NFalkorDB) · [README](https://github.com/FalkorDB/NFalkorDB/blob/master/README.md)
+  </Card>
+</CardGroup>
+
+## Connection examples
+
+<CodeGroup>
+
+```python Python
+from falkordb import FalkorDB
+
+# Connect to FalkorDB
+client = FalkorDB(host="localhost", port=6379, password="your-password")
+graph = client.select_graph('social')
+```
+
+```javascript JavaScript
+import { FalkorDB } from 'falkordb';
+
+const client = await FalkorDB.connect({
+  host: "localhost",
+  port: 6379,
+  password: "your-password"
+});
+const graph = client.selectGraph('social');
+```
+
+```java Java
+import com.falkordb.*;
+
+Driver driver = FalkorDB.driver("localhost", 6379);
+Graph graph = driver.graph("social");
+```
+
+```rust Rust
+use falkordb::{FalkorClientBuilder, FalkorConnectionInfo};
+
+// Connect to FalkorDB
+let connection_info: FalkorConnectionInfo = "falkor://127.0.0.1:6379".try_into()
+            .expect("Invalid connection info");
+
+let client = FalkorClientBuilder::new()
+           .with_connection_info(connection_info)
+           .build()
+           .expect("Failed to build client");
+
+// Select the social graph
+let mut graph = client.select_graph("social");
+```
+
+</CodeGroup>
+
+## OGM libraries
+
+FalkorDB provides official Object-Graph Mapping (OGM) libraries that let you work with graph data using native language objects and structures.
+
+<CardGroup cols={3}>
+  <Card title="falkordb-py-orm" icon="python" href="https://github.com/FalkorDB/falkordb-py-orm">
+    Python OGM — MIT license
+
+    [README](https://github.com/FalkorDB/falkordb-py-orm#readme)
+  </Card>
+  <Card title="falkordb-go-orm" icon="golang" href="https://github.com/FalkorDB/falkordb-go-orm">
+    Go OGM — MIT license
+
+    [README](https://github.com/FalkorDB/falkordb-go-orm#readme)
+  </Card>
+  <Card title="spring-data-falkordb" icon="leaf" href="https://github.com/FalkorDB/spring-data-falkordb">
+    Java Spring Data — Apache-2.0 license
+
+    [README](https://github.com/FalkorDB/spring-data-falkordb#readme)
+  </Card>
+</CardGroup>
+
+## Community clients
+
+<Warning>
+  The clients below were originally developed for RedisGraph. While many may work with FalkorDB due to protocol compatibility, they are not officially tested or supported. For best results, use the official FalkorDB clients listed above.
+</Warning>
+
+| Project | Language | Author |
+|---------|----------|--------|
+| [nredisstack](https://github.com/redis/nredisstack) | .NET | Redis |
+| [falkordb_ex](https://github.com/georgfaust/falkordb_ex) | Elixir | Sebastian |
+| [redisgraph-rb](https://github.com/RedisGraph/redisgraph-rb) | Ruby | Redis |
+| [redgraph](https://github.com/pzac/redgraph) | Ruby | pzac |
+| [redisgraph-go](https://github.com/RedisGraph/redisgraph-go) | Go | Redis |
+| [rueidis](https://github.com/rueian/rueidis) | Go | Rueian |
+| [ioredisgraph](https://github.com/Jonahss/ioredisgraph) | JavaScript | Jonah |
+| [@hydre/rgraph](https://github.com/HydreIO/rgraph) | JavaScript | Sceat |
+| [drivine](https://github.com/liberation-data/drivine) | TypeScript | liberation-data |
+| [php-redis-graph](https://github.com/kjdev/php-redis-graph) | PHP | KJDev |
+| [redisgraph_php](https://github.com/jpbourbon/redisgraph_php) | PHP | jpbourbon |
+| [redisgraph-ex](https://github.com/crflynn/redisgraph-ex) | Elixir | crflynn |
+| [redisgraph-rs](https://github.com/malte-v/redisgraph-rs) | Rust | malte-v |
+| [redis_graph](https://github.com/tompro/redis_graph) | Rust | tompro |
+| [rustis](https://github.com/dahomey-technologies/rustis) | Rust | Dahomey Technologies |
+| [NRedisGraph](https://github.com/tombatron/NRedisGraph) | C# | tombatron |
+| [RedisGraph.jl](https://github.com/xyxel/RedisGraph.jl) | Julia | xyxel |
+
+## Implementing a client
+
+If you want to build your own FalkorDB client, see the [Client Specification](https://github.com/FalkorDB/FalkorDB/blob/master/design/client_spec.md) for details on the tasks involved.

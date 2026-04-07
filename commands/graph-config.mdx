@@ -1,0 +1,206 @@
+---
+title: "Configuration commands"
+description: "Retrieve and update FalkorDB runtime configuration parameters using GRAPH.CONFIG GET and GRAPH.CONFIG SET."
+---
+
+FalkorDB exposes two commands for interacting with its configuration at runtime.
+
+<Note>
+Configuration changes made with `GRAPH.CONFIG SET` are not persisted after a server restart. To set a configuration parameter permanently, pass it as a module argument when loading FalkorDB.
+</Note>
+
+---
+
+## GRAPH.CONFIG GET
+
+Retrieves the current value of one or all FalkorDB configuration parameters.
+
+**Syntax**
+
+```bash
+GRAPH.CONFIG GET parameter
+```
+
+**Returns:** The parameter name and its current value. Use `*` to retrieve all parameters.
+
+<ParamField path="parameter" type="string" required>
+  The name of the configuration parameter to retrieve, or `*` to retrieve all parameters.
+</ParamField>
+
+### Retrieve all configuration parameters
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.CONFIG GET *
+# Output:
+# 1) 1) "TIMEOUT"
+#    2) (integer) 0
+# ...
+```
+
+```python python
+from falkordb import FalkorDB
+client = FalkorDB()
+config = client.get_config('*')
+print(config)
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const client = await FalkorDB.connect();
+const config = await client.getConfig('*');
+console.log(config);
+```
+
+</CodeGroup>
+
+### Retrieve a specific parameter
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.CONFIG GET TIMEOUT
+# Output:
+# 1) "TIMEOUT"
+# 2) (integer) 0
+```
+
+```python python
+timeout = client.get_config('TIMEOUT')
+print(timeout)
+```
+
+```javascript javascript
+const timeout = await client.getConfig('TIMEOUT');
+console.log(timeout);
+```
+
+</CodeGroup>
+
+---
+
+## GRAPH.CONFIG SET
+
+Sets the value of a FalkorDB configuration parameter at runtime.
+
+**Syntax**
+
+```bash
+GRAPH.CONFIG SET parameter value
+```
+
+**Returns:** `OK` on success, or an error if the parameter cannot be changed at runtime.
+
+<ParamField path="parameter" type="string" required>
+  The name of the configuration parameter to update.
+</ParamField>
+
+<ParamField path="value" type="string | integer" required>
+  The new value for the parameter.
+</ParamField>
+
+<Warning>
+Not all configuration parameters can be changed at runtime. Parameters such as `THREAD_COUNT` can only be set at server startup as module arguments.
+</Warning>
+
+### Update a runtime parameter
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.CONFIG GET TIMEOUT
+GRAPH.CONFIG SET TIMEOUT 10000
+GRAPH.CONFIG GET TIMEOUT
+# Output:
+# 1) "TIMEOUT"
+# 2) (integer) 0
+# OK
+# 1) "TIMEOUT"
+# 2) (integer) 10000
+```
+
+```python python
+from falkordb import FalkorDB
+client = FalkorDB()
+print(client.get_config('TIMEOUT'))
+client.set_config('TIMEOUT', 10000)
+print(client.get_config('TIMEOUT'))
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+const client = await FalkorDB.connect();
+console.log(await client.getConfig('TIMEOUT'));
+await client.setConfig('TIMEOUT', 10000);
+console.log(await client.getConfig('TIMEOUT'));
+```
+
+</CodeGroup>
+
+### Attempting to set a startup-only parameter
+
+<CodeGroup>
+
+```bash Redis CLI
+GRAPH.CONFIG SET THREAD_COUNT 10
+# Output:
+# (error) This configuration parameter cannot be set at run-time
+```
+
+```python python
+try:
+    client.set_config('THREAD_COUNT', 10)
+except Exception as e:
+    print(e)
+```
+
+```javascript javascript
+try {
+  await client.setConfig('THREAD_COUNT', 10);
+} catch (e) {
+  console.error(e);
+}
+```
+
+</CodeGroup>
+
+---
+
+## Configuration parameters
+
+The following table describes the configurable parameters available in FalkorDB.
+
+| Parameter | Runtime-settable | Description |
+|---|---|---|
+| `TIMEOUT` | Yes | Default query timeout in milliseconds. `0` disables the timeout. |
+| `TIMEOUT_MAX` | Yes | Maximum query timeout. Queries specifying a higher timeout are capped at this value. |
+| `TIMEOUT_DEFAULT` | Yes | Default timeout applied when no per-query timeout is specified. |
+| `CACHE_SIZE` | Yes | Maximum number of compiled query execution plans cached per graph. |
+| `THREAD_COUNT` | No | Number of threads in the FalkorDB thread pool. Set at startup only. |
+| `OMP_THREAD_COUNT` | No | Maximum number of OpenMP threads used for parallel computation. Set at startup only. |
+| `MAX_QUEUED_QUERIES` | Yes | Maximum number of queries that can wait in the execution queue before new queries are rejected. |
+| `RESULTSET_SIZE` | Yes | Maximum number of records returned in a single result set. `-1` means unlimited. |
+| `QUERY_MEM_CAPACITY` | Yes | Maximum memory (in bytes) a query may consume. `0` disables the limit. |
+| `VKEY_MAX_ENTITY_COUNT` | Yes | Maximum number of entities per virtual key during RDB persistence. |
+| `BOLT_PORT` | No | Port on which the Bolt protocol listener runs. Set at startup only. |
+
+### Common configuration examples
+
+**Set a 5-second query timeout:**
+
+```bash
+GRAPH.CONFIG SET TIMEOUT 5000
+```
+
+**Limit result sets to 10,000 records:**
+
+```bash
+GRAPH.CONFIG SET RESULTSET_SIZE 10000
+```
+
+**Increase the query plan cache:**
+
+```bash
+GRAPH.CONFIG SET CACHE_SIZE 500
+```

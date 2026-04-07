@@ -1,0 +1,314 @@
+---
+title: "Community detection algorithms"
+description: "Find groups of related nodes using weakly connected components (WCC) and label propagation (CDLP)."
+---
+
+Community detection algorithms group nodes into clusters based on their connectivity. FalkorDB provides two algorithms: WCC for finding structurally connected groups, and label propagation (CDLP) for detecting densely connected communities.
+
+## WCC
+
+Weakly Connected Components (WCC) identifies groups of nodes that are connected to each other through any path, regardless of edge direction. Every node in a weakly connected component can reach every other node in the same component when edges are treated as undirected.
+
+Use cases:
+
+- Community detection and social graph segmentation
+- Data cleaning: identify isolated or loosely connected subgraphs
+- Large-scale network analysis preprocessing
+- Detecting disconnected clusters before running other algorithms
+
+### How it works
+
+WCC initializes by assigning each node to its own component. It then iteratively scans for edges that connect nodes in different components and merges those components. Edge direction is ignored throughout. The algorithm terminates when no further merges occur.
+
+**Time complexity:** O(|V| + |E|) — linear in the number of nodes and edges.
+
+### Syntax
+
+```cypher
+CALL algo.WCC([config])
+YIELD node, componentId
+```
+
+### Parameters
+
+<ParamField path="body.nodeLabels" type="string[]">
+  Filter which nodes are included. Defaults to all node labels.
+</ParamField>
+
+<ParamField path="body.relationshipTypes" type="string[]">
+  Filter which edges are traversed. Defaults to all relationship types.
+</ParamField>
+
+### Return values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `node` | Node | A node in the graph |
+| `componentId` | Integer | Identifier of the component the node belongs to |
+
+### Examples
+
+The following social graph has three distinct communities:
+- Alice, Bob, Charlie (interconnected)
+- David, Emma (connected pair)
+- Frank (isolated)
+
+<Steps>
+  <Step title="Create the graph">
+
+```cypher
+CREATE 
+  (alice:User {name: 'Alice'}),
+  (bob:User {name: 'Bob'}),
+  (charlie:User {name: 'Charlie'}),
+  
+  (david:User {name: 'David'}),
+  (emma:User {name: 'Emma'}),
+  
+  (frank:User {name: 'Frank'}),
+
+  (alice)-[:FOLLOWS]->(bob),
+  (bob)-[:FRIENDS_WITH]->(charlie),
+  (charlie)-[:FOLLOWS]->(alice),
+  
+  (david)-[:FRIENDS_WITH]->(emma)
+```
+
+  </Step>
+  <Step title="Find isolated communities">
+
+```cypher
+CALL algo.WCC(null)
+YIELD node, componentId
+```
+
+  </Step>
+</Steps>
+
+**Expected result:**
+
+| node | componentId |
+|------|-------------|
+| `(:User {name: "Alice"})` | `0` |
+| `(:User {name: "Bob"})` | `0` |
+| `(:User {name: "Charlie"})` | `0` |
+| `(:User {name: "David"})` | `3` |
+| `(:User {name: "Emma"})` | `3` |
+| `(:User {name: "Frank"})` | `5` |
+
+<Tabs>
+  <Tab title="Group members by component">
+
+```cypher
+CALL algo.WCC(null)
+YIELD node, componentId
+RETURN collect(node.name) AS members, componentId
+```
+
+**Expected result:**
+
+| members | componentId |
+|---------|-------------|
+| `[David, Emma]` | `3` |
+| `[Frank]` | `5` |
+| `[Alice, Bob, Charlie]` | `0` |
+
+  </Tab>
+  <Tab title="Filter by relationship type">
+
+```cypher
+CALL algo.WCC({relationshipTypes: ['FOLLOWS']})
+YIELD node, componentId
+RETURN collect(node.name) AS members, componentId
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## CDLP
+
+Community Detection using Label Propagation (CDLP) identifies communities by propagating labels through the graph. Each node starts with a unique label and iteratively adopts the most frequent label among its neighbors. Densely connected nodes naturally converge on the same label, forming communities.
+
+Unlike WCC, CDLP can detect communities within a single connected component and finds clusters based on edge density rather than reachability.
+
+Use cases:
+
+- Social network community detection
+- Biological network module identification
+- Web page clustering and topic detection
+- Market segmentation
+- Fraud detection networks
+
+### How it works
+
+1. Each node is assigned a unique label (its node ID).
+2. Nodes are processed in random order each iteration.
+3. Each node updates its label to the most frequent label among its neighbors.
+4. Steps 2–3 repeat until labels stabilize or `maxIterations` is reached.
+5. Nodes sharing the same final label belong to the same community.
+
+**Time complexity:** O(m + n) per iteration, where `n` is nodes and `m` is edges. The algorithm typically converges within a few iterations.
+
+<Note>
+  Because nodes are processed in random order, results may vary between runs unless you fix the random seed at the database level. Community IDs are not stable across executions — compare by membership, not by ID.
+</Note>
+
+### Syntax
+
+```cypher
+CALL algo.labelPropagation([config])
+YIELD node, communityId
+```
+
+### Parameters
+
+<ParamField path="body.nodeLabels" type="string[]">
+  Filter which nodes are included. Defaults to all node labels.
+</ParamField>
+
+<ParamField path="body.relationshipTypes" type="string[]">
+  Filter which edges are traversed. Defaults to all relationship types.
+</ParamField>
+
+<ParamField path="body.maxIterations" type="integer" default="10">
+  Maximum number of label propagation iterations. The algorithm stops early if labels stabilize before reaching this limit.
+</ParamField>
+
+### Return values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `node` | Node | A node in the graph |
+| `communityId` | Integer | Identifier of the community the node belongs to |
+
+### Examples
+
+The following network has three expected communities:
+- Alice, Bob, Charlie, Diana, Grace, Henry (densely interconnected)
+- Eve, Frank, Iris, Jack (densely interconnected)
+- Kate (isolated)
+
+<Steps>
+  <Step title="Create the graph">
+
+```cypher
+CREATE 
+  (alice:Person {name: 'Alice'}),
+  (bob:Person {name: 'Bob'}),
+  (charlie:Person {name: 'Charlie'}),
+  (diana:Person {name: 'Diana'}),
+  (eve:Person {name: 'Eve'}),
+  (frank:Person {name: 'Frank'}),
+  (grace:Person {name: 'Grace'}),
+  (henry:Person {name: 'Henry'}),
+  (iris:Person {name: 'Iris'}),
+  (jack:Person {name: 'Jack'}),
+  (kate:Person {name: 'Kate'}),
+
+  (alice)-[:KNOWS]->(bob),
+  (bob)-[:KNOWS]->(charlie),
+  (alice)-[:KNOWS]->(diana),
+  (bob)-[:KNOWS]->(henry),
+  (diana)-[:KNOWS]->(grace),
+  (grace)-[:KNOWS]->(henry),
+  (charlie)-[:KNOWS]->(eve),
+  (eve)-[:KNOWS]->(frank),
+  (eve)-[:KNOWS]->(iris),
+  (frank)-[:KNOWS]->(jack),
+  (iris)-[:KNOWS]->(jack)
+```
+
+  </Step>
+  <Step title="Detect all communities">
+
+```cypher
+CALL algo.labelPropagation()
+YIELD node, communityId
+RETURN node.name AS name, communityId
+ORDER BY communityId, name
+```
+
+  </Step>
+</Steps>
+
+**Expected result:**
+
+| name | communityId |
+|------|-------------|
+| `Alice` | `0` |
+| `Bob` | `0` |
+| `Charlie` | `0` |
+| `Diana` | `0` |
+| `Grace` | `0` |
+| `Henry` | `0` |
+| `Eve` | `2` |
+| `Frank` | `2` |
+| `Iris` | `2` |
+| `Jack` | `2` |
+| `Kate` | `10` |
+
+<CodeGroup>
+
+```cypher Group and count communities
+CALL algo.labelPropagation()
+YIELD node, communityId
+RETURN collect(node.name) AS community_members, communityId, count(*) AS community_size
+ORDER BY community_size DESC
+```
+
+```cypher Limited iterations
+CALL algo.labelPropagation({maxIterations: 5})
+YIELD node, communityId
+```
+
+```cypher Filter by node and relationship type
+CALL algo.labelPropagation({
+  nodeLabels: ['Person'],
+  relationshipTypes: ['KNOWS']
+})
+YIELD node, communityId
+```
+
+```cypher Find the largest community
+CALL algo.labelPropagation()
+YIELD node, communityId
+RETURN communityId, collect(node) AS nodes, count(*) AS size
+ORDER BY size DESC
+LIMIT 1
+```
+
+</CodeGroup>
+
+**Group and count result:**
+
+| community_members | communityId | community_size |
+|-------------------|-------------|----------------|
+| `["Alice", "Bob", "Charlie", "Diana", "Grace", "Henry"]` | `0` | `6` |
+| `["Eve", "Frank", "Iris", "Jack"]` | `2` | `4` |
+| `["Kate"]` | `10` | `1` |
+
+### WCC vs CDLP
+
+<AccordionGroup>
+  <Accordion title="When to use WCC">
+    Use WCC when you want to find groups of nodes that are structurally connected — i.e., there exists at least one path between them (ignoring edge direction). WCC is deterministic and runs in linear time. It does not differentiate between tightly and loosely connected subgraphs within a component.
+  </Accordion>
+  <Accordion title="When to use CDLP">
+    Use CDLP when you want to detect communities based on density of connections rather than mere reachability. CDLP can find multiple communities within a single connected component. Results may vary between runs due to random processing order.
+  </Accordion>
+  <Accordion title="Running both together">
+    A common pattern is to run WCC first to segment the graph into connected components, then run CDLP on each component to find sub-communities:
+
+```cypher
+CALL algo.WCC(null)
+YIELD node, componentId
+WITH componentId, collect(node) AS component_nodes
+CALL algo.labelPropagation({nodeLabels: ['Person']})
+YIELD node, communityId
+RETURN componentId, communityId, collect(node.name) AS members
+```
+
+  </Accordion>
+</AccordionGroup>

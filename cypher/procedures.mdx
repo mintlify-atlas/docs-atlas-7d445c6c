@@ -1,0 +1,368 @@
+---
+title: "Procedures"
+description: "Reference for all built-in procedures in FalkorDB, callable with CALL and YIELD. Covers schema inspection, full-text search, vector search, and graph algorithms."
+---
+
+Procedures are callable from within Cypher queries using the `CALL` keyword. Use `YIELD` to select specific output columns; when omitted, all columns listed under "Yields" are returned automatically.
+
+## Syntax
+
+```cypher
+CALL db.labels()
+```
+
+```cypher
+CALL db.labels() YIELD label
+```
+
+Procedures can be interleaved with other Cypher clauses:
+
+```cypher
+CALL db.idx.fulltext.queryNodes('Movie', 'Book') YIELD node AS m
+WHERE m.genre = 'Adventure'
+RETURN m ORDER BY m.rating
+```
+
+## Available procedures
+
+<AccordionGroup>
+
+<Accordion title="Schema inspection">
+
+### db.labels
+
+Yields all node labels in the graph.
+
+```cypher
+CALL db.labels() YIELD label
+RETURN label
+```
+
+| Yields | Type |
+|--------|------|
+| `label` | String |
+
+---
+
+### db.relationshipTypes
+
+Yields all relationship types in the graph.
+
+```cypher
+CALL db.relationshipTypes() YIELD relationshipType
+RETURN relationshipType
+```
+
+| Yields | Type |
+|--------|------|
+| `relationshipType` | String |
+
+---
+
+### db.propertyKeys
+
+Yields all property keys in the graph.
+
+```cypher
+CALL db.propertyKeys() YIELD propertyKey
+RETURN propertyKey
+```
+
+| Yields | Type |
+|--------|------|
+| `propertyKey` | String |
+
+---
+
+### db.meta.stats
+
+Yields comprehensive graph statistics.
+
+```cypher
+CALL db.meta.stats()
+```
+
+| Yields | Description |
+|--------|-------------|
+| `labels` | Map of label names to node counts |
+| `relTypes` | Map of relationship types to counts |
+| `relCount` | Total number of relationships |
+| `nodeCount` | Total number of nodes |
+| `labelCount` | Number of distinct labels |
+| `relTypeCount` | Number of distinct relationship types |
+| `propertyKeyCount` | Number of distinct property keys |
+
+---
+
+### db.indexes
+
+Yields all indexes in the graph, including range, full-text, and vector indexes.
+
+```cypher
+CALL db.indexes()
+```
+
+| Yields | Description |
+|--------|-------------|
+| `label` | Indexed label or relationship type |
+| `properties` | Indexed property names |
+| `types` | Index type: `RANGE`, `FULLTEXT`, or `VECTOR` |
+| `options` | Index-specific configuration |
+| `language` | Language setting (full-text indexes) |
+| `stopwords` | Stopword list (full-text indexes) |
+| `entitytype` | Whether the index targets `NODE` or `RELATIONSHIP` |
+| `status` | Current index status |
+| `info` | Additional metadata |
+
+---
+
+### db.constraints
+
+Yields all constraints in the graph.
+
+```cypher
+CALL db.constraints()
+```
+
+| Yields | Description |
+|--------|-------------|
+| `type` | Constraint type: `UNIQUE` or `MANDATORY` |
+| `label` | Label or relationship type covered |
+| `properties` | Properties covered |
+| `entitytype` | `NODE` or `RELATIONSHIP` |
+| `status` | Constraint status |
+
+---
+
+### dbms.procedures
+
+Lists all available procedures.
+
+```cypher
+CALL dbms.procedures() YIELD name, mode
+RETURN name, mode
+```
+
+| Yields | Description |
+|--------|-------------|
+| `name` | Procedure name |
+| `mode` | `read` or `write` |
+
+</Accordion>
+
+<Accordion title="Full-text search">
+
+### db.idx.fulltext.createNodeIndex
+
+Creates a full-text index on one or more properties of a node label.
+
+```cypher
+CALL db.idx.fulltext.createNodeIndex('Movie', 'title')
+```
+
+Index multiple properties:
+
+```cypher
+CALL db.idx.fulltext.createNodeIndex('Person', 'firstName', 'lastName')
+```
+
+With language and stopword configuration:
+
+```cypher
+CALL db.idx.fulltext.createNodeIndex(
+  {label: 'Movie', language: 'German', stopwords: ['a', 'ab']},
+  'title'
+)
+```
+
+With phonetic search enabled on a field:
+
+```cypher
+CALL db.idx.fulltext.createNodeIndex('Movie', {field: 'title', phonetic: 'dm:en'})
+```
+
+| Arguments | Description |
+|-----------|-------------|
+| `label` | Node label to index (or config map) |
+| `property [, property ...]` | Property name(s) to index (or field config maps) |
+
+---
+
+### db.idx.fulltext.drop
+
+Deletes the full-text index for a node label.
+
+```cypher
+CALL db.idx.fulltext.drop('Movie')
+```
+
+---
+
+### db.idx.fulltext.queryNodes
+
+Searches for nodes matching a full-text query string.
+
+```cypher
+CALL db.idx.fulltext.queryNodes('Movie', 'Book') YIELD node, score
+RETURN node.title, score
+```
+
+Supports prefix matching, fuzzy matching, and boolean operators:
+
+```cypher
+-- Prefix match
+CALL db.idx.fulltext.queryNodes('Movie', 'Jun*') YIELD node RETURN node.title
+
+-- Fuzzy match (1 character difference)
+CALL db.idx.fulltext.queryNodes('Movie', '%Jangle%1') YIELD node RETURN node.title
+
+-- Boolean: AND (space), OR (|), NOT (-)
+CALL db.idx.fulltext.queryNodes('Movie', 'Jungle|Forest') YIELD node RETURN node.title
+CALL db.idx.fulltext.queryNodes('Movie', 'Book -Jungle') YIELD node RETURN node.title
+```
+
+| Arguments | Yields |
+|-----------|--------|
+| `label`, `string` | `node`, `score` (TF-IDF relevance score) |
+
+---
+
+### db.idx.fulltext.queryRelationships
+
+Searches for relationships matching a full-text query string.
+
+```cypher
+CALL db.idx.fulltext.queryRelationships('Manager', 'Charlie Munger')
+YIELD relationship
+RETURN relationship.name
+```
+
+| Arguments | Yields |
+|-----------|--------|
+| `relationshipType`, `string` | `relationship`, `score` |
+
+<Note>
+To create a full-text index on relationships, use the DDL syntax:
+
+```cypher
+CREATE FULLTEXT INDEX FOR ()-[m:Manager]-() ON (m.name)
+```
+
+To drop it:
+
+```cypher
+DROP FULLTEXT INDEX FOR ()-[m:Manager]-() ON (m.name)
+```
+</Note>
+
+</Accordion>
+
+<Accordion title="Vector similarity search">
+
+### db.idx.vector.queryNodes
+
+Retrieves the `k` most similar nodes to a query vector using an existing vector index.
+
+```cypher
+CALL db.idx.vector.queryNodes(
+  'Product',
+  'description',
+  10,
+  vecf32([2.1, 0.82, 1.3])
+) YIELD node, score
+RETURN node.name, score
+```
+
+| Arguments | Description |
+|-----------|-------------|
+| `label` | Node label with the vector index |
+| `attribute` | Indexed vector property |
+| `k` | Maximum number of results |
+| `query` | Query vector created with `vecf32()` |
+
+| Yields | Description |
+|--------|-------------|
+| `node` | Matched node |
+| `score` | Similarity score |
+
+---
+
+### db.idx.vector.queryRelationships
+
+Retrieves the `k` most similar relationships to a query vector.
+
+```cypher
+CALL db.idx.vector.queryRelationships(
+  'Call',
+  'summary',
+  5,
+  vecf32([0.1, 0.9, 0.4])
+) YIELD relationship, score
+RETURN relationship, score
+```
+
+| Arguments | Description |
+|-----------|-------------|
+| `relationshipType` | Relationship type with the vector index |
+| `attribute` | Indexed vector property |
+| `k` | Maximum number of results |
+| `query` | Query vector |
+
+| Yields | Description |
+|--------|-------------|
+| `relationship` | Matched relationship |
+| `score` | Similarity score |
+
+</Accordion>
+
+<Accordion title="Graph algorithms">
+
+### algo.pageRank
+
+Runs the PageRank algorithm over nodes of a given label, considering only edges of a given relationship type.
+
+```cypher
+CALL algo.pageRank('Person', 'KNOWS') YIELD node, score
+RETURN node.name, score
+ORDER BY score DESC
+LIMIT 10
+```
+
+| Arguments | Yields |
+|-----------|--------|
+| `label`, `relationship-type` | `node`, `score` |
+
+---
+
+### algo.BFS
+
+Performs a breadth-first search from a source node. A `max-level` of 0 means unlimited. A non-null `relationship-type` restricts which relationship types are traversed.
+
+```cypher
+MATCH (source:Person {name: 'Alice'})
+CALL algo.BFS(source, 3, 'KNOWS') YIELD nodes, edges
+RETURN nodes, edges
+```
+
+| Arguments | Yields |
+|-----------|--------|
+| `source-node`, `max-level`, `relationship-type` | `nodes`, `edges` |
+
+---
+
+### algo.MSF
+
+Computes the Minimum Spanning Forest of the graph.
+
+```cypher
+CALL algo.MSF({}) YIELD src, dest, weight, relationshipType
+RETURN src, dest, weight
+```
+
+| Arguments | Yields |
+|-----------|--------|
+| `config` (map) | `src`, `dest`, `weight`, `relationshipType` |
+
+</Accordion>
+
+</AccordionGroup>

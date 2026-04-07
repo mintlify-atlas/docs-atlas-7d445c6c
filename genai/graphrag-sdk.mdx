@@ -1,0 +1,130 @@
+---
+title: "GraphRAG SDK"
+description: "Build intelligent GraphRAG applications with FalkorDB and LLMs. Automatically convert natural language questions into Cypher queries and generate contextually relevant answers from your knowledge graph."
+---
+
+The FalkorDB GraphRAG SDK provides a high-level Python library for building GraphRAG (Retrieval-Augmented Generation) applications backed by a FalkorDB knowledge graph.
+
+- Automatically converts natural language questions into high-quality Cypher queries
+- Generates contextually relevant answers from knowledge graph data
+- Supports streaming responses and conversational sessions
+- Integrates with multiple LLM providers (OpenAI, Gemini, Groq, and more)
+
+**Resources:** [GitHub Repository](https://github.com/FalkorDB/GraphRAG-SDK) · [npm Package](https://www.npmjs.com/package/@falkordb/mcpserver)
+
+## Quick start
+
+<Steps>
+  <Step title="Start FalkorDB">
+    Run a FalkorDB instance locally with Docker, or sign up for [FalkorDB Cloud](https://app.falkordb.cloud).
+
+    ```bash
+    docker run -p 6379:6379 -p 3000:3000 -it --rm falkordb/falkordb:edge
+    ```
+  </Step>
+
+  <Step title="Install the SDK">
+    ```bash
+    pip install graphrag_sdk
+    ```
+  </Step>
+
+  <Step title="Configure environment variables">
+    ```bash
+    # FalkorDB connection (defaults are for local instances)
+    export FALKORDB_HOST="localhost"
+    export FALKORDB_PORT=6379
+    export FALKORDB_USERNAME="your-username"  # optional for on-premises
+    export FALKORDB_PASSWORD="your-password"  # optional for on-premises
+
+    # LLM provider — choose one
+    export OPENAI_API_KEY="your-key"  # or GOOGLE_API_KEY, GROQ_API_KEY, etc.
+    ```
+  </Step>
+
+  <Step title="Connect and query">
+    ```python
+    import os
+    from falkordb import FalkorDB
+    from graphrag_sdk import KnowledgeGraph
+    from graphrag_sdk.ontology import Ontology
+    from graphrag_sdk.models.litellm import LiteModel
+    from graphrag_sdk.model_config import KnowledgeGraphModelConfig
+
+    graph_name = "my_existing_graph"
+
+    # Connect to FalkorDB using environment variables
+    db = FalkorDB(
+        host=os.getenv("FALKORDB_HOST", "localhost"),
+        port=os.getenv("FALKORDB_PORT", 6379),
+        username=os.getenv("FALKORDB_USERNAME"),
+        password=os.getenv("FALKORDB_PASSWORD"),
+    )
+
+    # Select graph and extract its ontology
+    graph = db.select_graph(graph_name)
+    ontology = Ontology.from_kg_graph(graph)
+
+    # Configure the LLM model (default: OpenAI GPT-4o)
+    model = LiteModel()
+    model_config = KnowledgeGraphModelConfig.with_model(model)
+
+    # Create the KnowledgeGraph instance
+    kg = KnowledgeGraph(
+        name=graph_name,
+        model_config=model_config,
+        ontology=ontology,
+        host=os.getenv("FALKORDB_HOST", "localhost"),
+        port=os.getenv("FALKORDB_PORT", 6379),
+        username=os.getenv("FALKORDB_USERNAME"),
+        password=os.getenv("FALKORDB_PASSWORD"),
+    )
+
+    # Start a conversational chat session
+    chat = kg.chat_session()
+
+    response = chat.send_message("What products are available?")
+    print(response["response"])
+
+    # Follow-up questions retain conversational context
+    response = chat.send_message("Tell me which one of them is the most expensive")
+    print(response["response"])
+    ```
+  </Step>
+</Steps>
+
+## How it works
+
+<Steps>
+  <Step title="Extract and build ontologies">
+    The SDK can derive an ontology from multiple sources:
+
+    - **From an existing graph** — `Ontology.from_kg_graph(graph)` extracts the schema and attributes automatically
+    - **From a schema graph** — `Ontology.from_schema_graph()` imports directly from a graph schema
+    - **From data sources** — generate ontologies from PDF, CSV, HTML, TXT, JSON, or URLs using AI
+    - **From JSON** — load pre-defined ontologies from a JSON configuration file
+  </Step>
+
+  <Step title="Intelligent query generation">
+    User questions are converted into optimized Cypher queries using the configured LLM. The ontology schema provides grounding so that queries are accurate and relevant. The multi-step pipeline executes the graph query and synthesizes a natural-language response.
+  </Step>
+
+  <Step title="Interactive chat sessions">
+    Chat sessions maintain conversation history so follow-up questions have full context. Responses can be streamed in real time. The SDK is compatible with any LLM provider supported by LiteLLM (OpenAI, Gemini, Groq, and more).
+  </Step>
+</Steps>
+
+## Key features
+
+| Feature | Description |
+|---|---|
+| **Ontology extraction** | Automatically extract schema and attributes from existing knowledge graphs |
+| **Smart query generation** | Convert natural language to optimized Cypher queries |
+| **Conversational context** | Maintain chat history for contextual follow-up questions |
+| **Streaming support** | Real-time response chunks for better user experience |
+| **Flexible sources** | Build ontologies from JSON, existing graphs, or raw data sources |
+| **Multi-provider LLM** | Compatible with OpenAI, Gemini, Groq, and any LiteLLM-supported model |
+
+<Tip>
+  Read the [Understanding Ontologies and Knowledge Graph Schemas](https://www.falkordb.com/blog/understanding-ontologies-knowledge-graph-schemas/) blog post for a deeper look at how ontologies power GraphRAG applications.
+</Tip>

@@ -1,0 +1,237 @@
+---
+title: "MCP Server"
+description: "Enable AI assistants like Claude to query and interact with FalkorDB graph databases using the Model Context Protocol (MCP). Supports read-only mode, HTTP transport, and multi-instance setups."
+---
+
+The FalkorDB MCP Server is a [Model Context Protocol](https://modelcontextprotocol.io) server that lets AI assistants interact with FalkorDB using natural language. Once connected, your AI client can query graph data, create relationships, explore graph structure, and manage graphs — all through conversation.
+
+**Capabilities:**
+- Query graph databases using OpenCypher (with optional read-only mode)
+- Create and manage nodes and relationships
+- List and explore multiple graphs
+- Delete graphs when needed
+- Support for replica instances with read-only queries
+
+**Resources:** [npm package](https://www.npmjs.com/package/@falkordb/mcpserver) · [GitHub](https://github.com/FalkorDB/FalkorDB-MCPServer) · [Docker Hub](https://hub.docker.com/r/falkordb/mcpserver)
+
+<Note>
+  The Model Context Protocol is an open standard that allows AI applications to securely connect to external data sources and tools.
+</Note>
+
+## Prerequisites
+
+- Node.js 18+
+- A running FalkorDB instance (local or remote)
+- Claude Desktop, Cursor, or another MCP-compatible AI client
+
+## Quick start
+
+<Steps>
+  <Step title="Start FalkorDB">
+    ```bash
+    docker run -p 6379:6379 -p 3000:3000 -it --rm falkordb/falkordb:latest
+    ```
+
+    Or sign up for [FalkorDB Cloud](https://app.falkordb.cloud).
+  </Step>
+
+  <Step title="Configure Claude Desktop">
+    Add the following to your Claude Desktop config file:
+
+    - **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+    - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+
+    ```json
+    {
+      "mcpServers": {
+        "falkordb": {
+          "command": "npx",
+          "args": ["-y", "@falkordb/mcpserver@latest"],
+          "env": {
+            "FALKORDB_HOST": "localhost",
+            "FALKORDB_PORT": "6379",
+            "FALKORDB_USERNAME": "",
+            "FALKORDB_PASSWORD": ""
+          }
+        }
+      }
+    }
+    ```
+
+    Restart Claude Desktop and the FalkorDB tools will be available.
+  </Step>
+
+  <Step title="Run directly with npx">
+    You can also run the server from the command line:
+
+    ```bash
+    # stdio transport (default)
+    FALKORDB_HOST=localhost FALKORDB_PORT=6379 npx -y @falkordb/mcpserver
+
+    # HTTP transport
+    MCP_TRANSPORT=http MCP_PORT=3005 FALKORDB_HOST=localhost FALKORDB_PORT=6379 npx -y @falkordb/mcpserver
+
+    # Using a .env file with dotenv-cli
+    npx dotenv-cli -e .env -- npx @falkordb/mcpserver
+    ```
+  </Step>
+</Steps>
+
+## Docker Compose setup
+
+Run FalkorDB and the MCP server together with a single command:
+
+```bash
+git clone https://github.com/FalkorDB/FalkorDB-MCPServer.git
+cd FalkorDB-MCPServer
+cp .env.example .env   # Edit to set MCP_API_KEY, FALKORDB_PASSWORD, etc.
+docker compose up -d
+```
+
+This starts both services with health checks and persistent volumes.
+
+### Docker Hub images
+
+```bash
+# Latest stable release
+docker pull falkordb/mcpserver:latest
+docker run -p 3000:3000 \
+  -e FALKORDB_HOST=host.docker.internal \
+  -e FALKORDB_PORT=6379 \
+  -e MCP_API_KEY=your-secret-key \
+  falkordb/mcpserver:latest
+
+# Edge version (latest main branch)
+docker pull falkordb/mcpserver:edge
+
+# Pin to a specific version
+docker pull falkordb/mcpserver:1.0.0
+```
+
+## Configuration
+
+### Environment variables
+
+```bash
+# FalkorDB connection
+FALKORDB_HOST=localhost
+FALKORDB_PORT=6379
+FALKORDB_USERNAME=          # Optional
+FALKORDB_PASSWORD=          # Optional
+FALKORDB_DEFAULT_READONLY=false  # Set to 'true' for read-only mode
+
+# Transport
+MCP_TRANSPORT=stdio         # 'stdio' (default) or 'http'
+MCP_PORT=3000               # Port for HTTP transport
+MCP_API_KEY=                # Optional API key for HTTP transport
+
+# Logging
+ENABLE_FILE_LOGGING=false
+```
+
+### Transport modes
+
+<Tabs>
+  <Tab title="stdio (default)">
+    Used for direct integration with AI clients like Claude Desktop. Communication happens via standard input/output.
+
+    ```bash
+    MCP_TRANSPORT=stdio
+    ```
+  </Tab>
+  <Tab title="HTTP">
+    Exposes the MCP server over HTTP for remote or networked access:
+
+    ```bash
+    MCP_TRANSPORT=http
+    MCP_PORT=3000
+    MCP_API_KEY=your-secret-api-key  # Optional but recommended
+    ```
+
+    When `MCP_API_KEY` is set, clients must send `Authorization: Bearer <key>` with every request.
+  </Tab>
+</Tabs>
+
+### Read-only mode
+
+Enable read-only mode to prevent any write operations — useful for replica instances, production safety, or providing limited access:
+
+```bash
+FALKORDB_DEFAULT_READONLY=true
+```
+
+The `query_graph` tool also accepts a `readOnly` parameter per query to use `GRAPH.RO_QUERY` selectively.
+
+### Multiple instances
+
+Configure multiple MCP servers pointing to different FalkorDB instances in the same config file:
+
+```json
+{
+  "mcpServers": {
+    "falkordb-dev": {
+      "command": "npx",
+      "args": ["-y", "@falkordb/mcpserver@latest"],
+      "env": {
+        "FALKORDB_HOST": "dev.falkordb.local",
+        "FALKORDB_DEFAULT_READONLY": "false"
+      }
+    },
+    "falkordb-prod-replica": {
+      "command": "npx",
+      "args": ["-y", "@falkordb/mcpserver@latest"],
+      "env": {
+        "FALKORDB_HOST": "replica.falkordb.com",
+        "FALKORDB_DEFAULT_READONLY": "true"
+      }
+    }
+  }
+}
+```
+
+## What you can do once connected
+
+Once your AI client is connected to the MCP server, you can interact with FalkorDB through conversation:
+
+### Query graphs
+
+```text
+"Show me all people who know each other"
+"Find the shortest path between two nodes"
+"What relationships does John have?"
+"Run a read-only query on the replica instance"
+```
+
+### Manage data
+
+```text
+"Create a new person named Alice who knows Bob"
+"Add a 'WORKS_AT' relationship between Alice and TechCorp"
+```
+
+### Explore structure
+
+```text
+"List all available graphs"
+"Show me the structure of the user_data graph"
+"Delete the old_test graph"
+```
+
+### Example queries Claude will write and execute
+
+```cypher
+-- Query relationships
+MATCH (p:Person)-[:KNOWS]->(friend:Person)
+WHERE p.name = 'Alice'
+RETURN friend.name, friend.age
+
+-- Create data structures
+CREATE (alice:Person {name: 'Alice', age: 30})
+CREATE (bob:Person {name: 'Bob', age: 25})
+CREATE (alice)-[:KNOWS {since: 2020}]->(bob)
+
+-- Analyze your graph
+MATCH path = shortestPath((start:Person)-[*]-(end:Person))
+WHERE start.name = 'Alice' AND end.name = 'Charlie'
+RETURN path
+```

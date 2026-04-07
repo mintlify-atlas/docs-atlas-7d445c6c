@@ -1,0 +1,83 @@
+---
+title: "FalkorDB Cloud"
+description: "Managed graph database hosting on AWS, GCP, and Azure. Deploy a fully-managed FalkorDB instance with no infrastructure to maintain."
+---
+
+FalkorDB Cloud is a fully managed database-as-a-service (DBaaS) that lets you deploy, connect, and scale graph databases without managing infrastructure. Choose the tier that fits your workload — from a free evaluation instance to a mission-critical enterprise deployment.
+
+## Features and services
+
+| Group | Features |
+| :--- | :--- |
+| **Availability & Resilience** | High Availability, Multi-zone Deployment, Multi-Graph / Multi-Tenancy, Automated Backups, Continuous Persistence |
+| **Security & Access** | TLS, VPC Peering |
+| **Deployment & Scaling** | Dedicated Cluster Deployment, Scalability |
+| **Support & Monitoring** | Dedicated Support, Advanced Monitoring, Dedicated Account Manager |
+| **Cloud Providers** | AWS, GCP, Azure (BYOC) |
+
+<Note>
+  Automated backups run every hour for Enterprise accounts. Free and Startup tiers receive backups every 12 hours. The Free tier does not include automated backups.
+</Note>
+
+## Cloud providers
+
+FalkorDB Cloud runs on three major cloud platforms. Deploy in the same cloud as your application to reduce latency and simplify network configuration.
+
+<CardGroup cols={3}>
+  <Card title="Amazon Web Services" icon="aws">
+    Deploy across AWS regions with access to AWS's global network. Integrate with your existing AWS infrastructure using private networking on Enterprise.
+  </Card>
+  <Card title="Google Cloud Platform" icon="google">
+    Run on GCP infrastructure and connect to your Google Cloud services. Choose your preferred GCP region at deployment time.
+  </Card>
+  <Card title="Microsoft Azure" icon="microsoft">
+    Available as Bring Your Own Cloud (BYOC) on Azure. Run FalkorDB within your existing Azure environment on the Enterprise tier.
+  </Card>
+</CardGroup>
+
+## Billing setup
+
+Before subscribing to any paid tier, set up your billing information. This is a two-step process:
+
+<Steps>
+  <Step title="Create a billing account">
+    Go to [app.falkordb.cloud/billing](https://app.falkordb.cloud/billing) and create your billing account.
+  </Step>
+  <Step title="Add your billing information">
+    Enter your payment details. Once saved, you can subscribe to any paid tier immediately.
+  </Step>
+</Steps>
+
+## Available tiers
+
+<CardGroup cols={2}>
+  <Card title="Free" icon="gift" href="/cloud/pricing-tiers">
+    No credit card required. Deploy a shared instance on AWS or GCP for evaluation and prototyping with 100 MB of storage and community support.
+  </Card>
+  <Card title="Startup" icon="seedling" href="/cloud/pricing-tiers">
+    Production-ready standalone deployment starting at $73/month. Includes TLS and automated backups every 12 hours for your first production workload.
+  </Card>
+  <Card title="Pro" icon="bolt" href="/cloud/pricing-tiers">
+    High-availability cluster deployment starting at $350/month. Adds multi-zone deployment, continuous persistence, scalability, and 24/7 support.
+  </Card>
+  <Card title="Enterprise" icon="building" href="/cloud/enterprise">
+    Custom pricing for mission-critical workloads. Every enterprise feature included: VPC peering, advanced monitoring, dedicated account manager, and hourly automated backups.
+  </Card>
+</CardGroup>
+
+## Get started
+
+<Steps>
+  <Step title="Create your account">
+    Sign up at [app.falkordb.cloud](https://app.falkordb.cloud/signup). No credit card is required to start with the Free tier.
+  </Step>
+  <Step title="Set up billing (paid tiers)">
+    If you need a paid tier, add your billing information at [app.falkordb.cloud/billing](https://app.falkordb.cloud/billing) before subscribing.
+  </Step>
+  <Step title="Deploy your instance">
+    Choose your tier, select a cloud provider and region, configure your instance size, and launch. Your database is ready within minutes.
+  </Step>
+  <Step title="Connect your application">
+    Use your connection string with any FalkorDB-compatible client. The [Graph Browser](https://app.falkordb.cloud) in your cloud console lets you run queries and visualize results directly.
+  </Step>
+</Steps>

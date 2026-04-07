@@ -1,80 +1,322 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get FalkorDB running locally with Docker and execute your first graph queries in minutes."
 ---
 
-## Get started in three steps
+<Steps>
+  <Step title="Start FalkorDB with Docker">
+    Run FalkorDB locally using Docker:
 
-Get your documentation site running locally and make your first customization.
+    ```bash
+    docker run -p 6379:6379 -p 3000:3000 -it --rm falkordb/falkordb:latest
+    ```
 
-### Step 1: Set up your local environment
+    This exposes two ports:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+    - **6379** — FalkorDB server. Connect via the CLI or any FalkorDB-compatible client.
+    - **3000** — FalkorDB Browser. Open `http://localhost:3000` in your browser.
 
-### Step 2: Deploy your changes
+    <Tip>
+      For production use, the `falkordb/falkordb-server` image is lighter as it does not include the browser UI:
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+      ```bash
+      docker run -p 6379:6379 -it --rm falkordb/falkordb-server:latest
+      ```
+    </Tip>
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    Alternatively, [create a free FalkorDB Cloud instance](https://app.falkordb.cloud/signup) to skip local setup.
+  </Step>
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Install a client library">
+    Install the FalkorDB client for your language:
 
-### Step 3: Go live
+    <CodeGroup>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    ```bash Python
+    pip install falkordb
+    ```
+
+    ```bash JavaScript
+    npm install falkordb
+    ```
+
+    ```xml Java (pom.xml)
+    <dependencies>
+      <dependency>
+        <groupId>com.falkordb</groupId>
+        <artifactId>jfalkordb</artifactId>
+        <version>0.4.0</version>
+      </dependency>
+    </dependencies>
+    ```
+
+    ```bash Rust
+    cargo add falkordb
+    ```
+
+    </CodeGroup>
+
+    See [Client libraries](/getting-started/clients) for the full list of supported languages including Go, PHP, and C#.
+  </Step>
+
+  <Step title="Connect to FalkorDB">
+    Connect to your running FalkorDB instance:
+
+    <CodeGroup>
+
+    ```python Python
+    from falkordb import FalkorDB
+
+    # Connect to FalkorDB
+    db = FalkorDB(host='localhost', port=6379)
+    ```
+
+    ```javascript JavaScript
+    import { FalkorDB } from 'falkordb';
+
+    const db = await FalkorDB.connect({
+        // username: 'myUsername',
+        // password: 'myPassword',
+        socket: {
+            host: 'localhost',
+            port: 6379
+        }
+    })
+
+    console.log('Connected to FalkorDB')
+    ```
+
+    ```java Java
+    import com.falkordb.*;
+
+    // Connect to FalkorDB
+    Driver driver = FalkorDB.driver("localhost", 6379);
+    ```
+
+    ```rust Rust
+    use falkordb::{FalkorClientBuilder, FalkorConnectionInfo};
+
+    // Connect to FalkorDB
+    let connection_info: FalkorConnectionInfo = "falkor://127.0.0.1:6379"
+        .try_into()
+        .expect("Invalid connection info");
+
+    let client = FalkorClientBuilder::new_async()
+        .with_connection_info(connection_info)
+        .build()
+        .await?;
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Create a graph">
+    Create a graph representing MotoGP riders and their teams. This example creates nodes with `Rider` and `Team` labels, connected by `rides` relationships:
+
+    <CodeGroup>
+
+    ```python Python
+    from falkordb import FalkorDB
+
+    # Connect to FalkorDB
+    db = FalkorDB(host='localhost', port=6379)
+
+    # Create the 'MotoGP' graph
+    g = db.select_graph('MotoGP')
+    # Clear out this graph in case you've run this script before.
+    g.delete()
+    g.query("""CREATE
+               (:Rider {name:'Valentino Rossi'})-[:rides]->(:Team {name:'Yamaha'}),
+               (:Rider {name:'Dani Pedrosa'})-[:rides]->(:Team {name:'Honda'}),
+               (:Rider {name:'Andrea Dovizioso'})-[:rides]->(:Team {name:'Ducati'})""")
+    ```
+
+    ```javascript JavaScript
+    import { FalkorDB } from 'falkordb';
+
+    const db = await FalkorDB.connect({
+        socket: {
+            host: 'localhost',
+            port: 6379
+        }
+    })
+
+    const graph = db.selectGraph('MotoGP')
+
+    await graph.query(`CREATE (:Rider {name:'Valentino Rossi'})-[:rides]->(:Team {name:'Yamaha'}),
+            (:Rider {name:'Dani Pedrosa'})-[:rides]->(:Team {name:'Honda'}),
+            (:Rider {name:'Andrea Dovizioso'})-[:rides]->(:Team {name:'Ducati'})`)
+    ```
+
+    ```java Java
+    import com.falkordb.*;
+
+    Driver driver = FalkorDB.driver("localhost", 6379);
+
+    // Select the graph
+    Graph graph = driver.graph("MotoGP");
+
+    // Create graph data
+    graph.query("CREATE (:Rider {name:'Valentino Rossi'})-[:rides]->(:Team {name:'Yamaha'}), " +
+                "(:Rider {name:'Dani Pedrosa'})-[:rides]->(:Team {name:'Honda'}), " +
+                "(:Rider {name:'Andrea Dovizioso'})-[:rides]->(:Team {name:'Ducati'})");
+    ```
+
+    ```rust Rust
+    use falkordb::{FalkorClientBuilder, FalkorConnectionInfo};
+
+    let connection_info: FalkorConnectionInfo = "falkor://127.0.0.1:6379"
+        .try_into()
+        .expect("Invalid connection info");
+
+    let client = FalkorClientBuilder::new_async()
+        .with_connection_info(connection_info)
+        .build()
+        .await?;
+
+    // Select the 'MotoGP' graph
+    let mut graph = client.select_graph("MotoGP");
+
+    // Clear out this graph in case you've run this script before.
+    graph.delete().await?;
+
+    graph
+        .query(
+            r#"CREATE
+           (:Rider {name:'Valentino Rossi'})-[:rides]->(:Team {name:'Yamaha'}),
+           (:Rider {name:'Dani Pedrosa'})-[:rides]->(:Team {name:'Honda'}),
+           (:Rider {name:'Andrea Dovizioso'})-[:rides]->(:Team {name:'Ducati'})"#,
+        )
+        .execute()
+        .await?;
+    ```
+
+    ```bash redis-cli
+    $ redis-cli -h localhost -p 6379
+
+    127.0.0.1:6379> GRAPH.QUERY MotoGP "CREATE (:Rider {name:'Valentino Rossi'})-[:rides]->(:Team {name:'Yamaha'}), (:Rider {name:'Dani Pedrosa'})-[:rides]->(:Team {name:'Honda'}), (:Rider {name:'Andrea Dovizioso'})-[:rides]->(:Team {name:'Ducati'})"
+    1) 1) "Labels added: 2"
+       2) "Nodes created: 6"
+       3) "Properties set: 6"
+       4) "Relationships created: 3"
+       5) "Cached execution: 0"
+       6) "Query internal execution time: 9.155705 milliseconds"
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Query the graph">
+    Run Cypher queries to retrieve data from your graph:
+
+    <CodeGroup>
+
+    ```python Python
+    # Query which riders represent Yamaha?
+    res = g.query("""MATCH (r:Rider)-[:rides]->(t:Team)
+                     WHERE t.name = 'Yamaha'
+                     RETURN r.name""")
+
+    for row in res.result_set:
+        print(row[0]) # Prints: "Valentino Rossi"
+
+    # Query how many riders represent team Ducati?
+    res = g.query("""MATCH (r:Rider)-[:rides]->(t:Team {name:'Ducati'}) RETURN count(r)""")
+
+    print(res.result_set[0][0]) # Prints: 1
+    ```
+
+    ```javascript JavaScript
+    const result = await graph.query(`MATCH (r:Rider)-[:rides]->(t:Team)
+                                WHERE t.name = $name RETURN r.name`,
+                                {params: {name: 'Yamaha'}})
+
+    console.log(result) // Valentino Rossi
+
+    console.log(await db.list())
+    console.log(await db.info())
+
+    db.close()
+    ```
+
+    ```java Java
+    // Query with parameters
+    Map<String, Object> params = new HashMap<>();
+    params.put("name", "Yamaha");
+
+    ResultSet resultSet = graph.query(
+        "MATCH (r:Rider)-[:rides]->(t:Team) " +
+        "WHERE t.name = $name RETURN r.name", params);
+
+    // Process query results
+    for (Record record : resultSet) {
+        String riderName = record.getValue("r.name").toString();
+        System.out.println(riderName); // Valentino Rossi
+    }
+
+    // Close the connection
+    driver.close();
+    ```
+
+    ```rust Rust
+    // Query which riders represent Yamaha?
+    let mut nodes = graph
+        .query(
+            r#"MATCH (r:Rider)-[:rides]->(t:Team)
+                 WHERE t.name = 'Yamaha'
+                 RETURN r.name"#,
+        )
+        .execute()
+        .await?;
+
+    for node in nodes.data.by_ref() {
+        println!("{:?}", node);
+    }
+
+    // Query how many riders represent team Ducati?
+    let mut nodes = graph
+        .query(r#"MATCH (r:Rider)-[:rides]->(t:Team {name:'Ducati'}) RETURN count(r)"#)
+        .execute()
+        .await?;
+
+    for node in nodes.data.by_ref() {
+        println!("{:?}", node);
+    }
+    ```
+
+    ```bash redis-cli
+    127.0.0.1:6379> GRAPH.QUERY MotoGP "MATCH (r:Rider)-[:rides]->(t:Team) WHERE t.name = 'Yamaha' RETURN r.name"
+    1) 1) "r.name"
+    2) 1) 1) "Valentino Rossi"
+    3) 1) "Cached execution: 0"
+       2) "Query internal execution time: 5.389149 milliseconds"
+
+    127.0.0.1:6379> GRAPH.QUERY MotoGP "MATCH (r:Rider)-[:rides]->(t:Team {name:'Ducati'}) RETURN count(r)"
+    1) 1) "count(r)"
+    2) 1) 1) (integer) 1
+    3) 1) "Cached execution: 0"
+       2) "Query internal execution time: 1.153678 milliseconds"
+    ```
+
+    </CodeGroup>
+  </Step>
+</Steps>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
+You now have FalkorDB running and have created and queried your first graph. Explore further:
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Client libraries" icon="puzzle-piece" href="/getting-started/clients">
+    View all supported client libraries, installation commands, and connection examples.
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/getting-started/configuration">
+    Configure threads, caching, query timeouts, memory limits, and more.
+  </Card>
+  <Card title="Cypher reference" icon="code" href="/cypher/overview">
+    Learn OpenCypher clauses, functions, and indexing supported by FalkorDB.
+  </Card>
+  <Card title="Additional demos" icon="flask" href="https://github.com/FalkorDB/demos">
+    Explore sample applications and demos from the FalkorDB GitHub repository.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

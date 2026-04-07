@@ -1,0 +1,299 @@
+---
+title: 'Persistence'
+description: 'Configure data persistence in FalkorDB using Docker volumes, RDB snapshots, and AOF logging. Understand durability trade-offs and backup strategies for production deployments.'
+---
+
+FalkorDB, built on Redis, provides multiple mechanisms to ensure your graph data survives container restarts and system failures. This page covers Docker volume setup, RDB snapshots, AOF logging, and graph-level backup commands.
+
+## Docker volume persistence
+
+The fastest way to enable persistence in Docker is to mount a named volume at the data directory.
+
+<Steps>
+  <Step title="Create a named volume">
+
+```bash
+docker volume create falkordb_data
+```
+
+  </Step>
+  <Step title="Start FalkorDB with the volume">
+
+```bash
+docker run -d \
+  --name falkordb \
+  -v falkordb_data:/var/lib/falkordb/data \
+  -p 6379:6379 \
+  falkordb/falkordb
+```
+
+FalkorDB stores its data in `/var/lib/falkordb/data` by default. The `-v` flag mounts the named volume to that path.
+
+  </Step>
+  <Step title="Verify persistence">
+
+Create test data:
+
+```bash
+redis-cli GRAPH.QUERY mygraph "CREATE (:Database {name:'falkordb'})"
+```
+
+Restart the container:
+
+```bash
+docker stop falkordb
+docker start falkordb
+```
+
+Confirm data survives the restart:
+
+```bash
+redis-cli GRAPH.QUERY mygraph "MATCH (n) RETURN n"
+```
+
+  </Step>
+</Steps>
+
+### Using bind mounts
+
+For a specific host directory instead of a named volume:
+
+```yaml
+services:
+  falkordb:
+    image: falkordb/falkordb-server:latest
+    volumes:
+      - ./falkordb-data:/data
+```
+
+```bash
+mkdir -p ./falkordb-data
+```
+
+<Tip>Named volumes are easier to manage and back up than bind mounts. Prefer named volumes for production.</Tip>
+
+## RDB snapshots
+
+RDB creates point-in-time snapshots of your entire dataset as a compact `.rdb` file.
+
+### Configuration
+
+```conf
+# Save every 15 minutes if at least 1 key changed
+save 900 1
+
+# Save every 5 minutes if at least 100 keys changed
+save 300 100
+
+# Save every 60 seconds if at least 1000 keys changed
+save 60 1000
+
+# RDB file location and name
+dir /var/lib/falkordb/data
+dbfilename dump.rdb
+```
+
+### Advantages and limitations
+
+| Aspect | Detail |
+|---|---|
+| Backup format | Compact single-file, ideal for disaster recovery |
+| Restart speed | Fast — faster than AOF for large datasets |
+| Data loss risk | Up to the interval between snapshots |
+| Performance impact | Brief CPU spike during fork; negligible between snapshots |
+
+## AOF logging
+
+AOF (Append-Only File) logs every write operation as it happens. On restart, FalkorDB replays the log to reconstruct the dataset.
+
+### Configuration
+
+```conf
+# Enable AOF
+appendonly yes
+
+appendfilename "appendonly.aof"
+
+# Choose one fsync policy:
+appendfsync always    # Safest, slowest — virtually no data loss
+appendfsync everysec  # Recommended — up to 1 second of data loss
+appendfsync no        # Fastest — OS decides when to flush (typically ~30s on Linux)
+```
+
+### fsync policy comparison
+
+<Tabs>
+  <Tab title="everysec (recommended)">
+
+```conf
+appendonly yes
+appendfsync everysec
+```
+
+**Data loss risk:** Up to 1 second of writes
+
+**Performance overhead:** ~1–2%
+
+**Best for:** Most production workloads
+
+  </Tab>
+  <Tab title="always">
+
+```conf
+appendonly yes
+appendfsync always
+```
+
+**Data loss risk:** Only the latest single command
+
+**Performance overhead:** High — synchronous disk I/O on every write
+
+**Best for:** Mission-critical data where no data loss is acceptable
+
+  </Tab>
+  <Tab title="no">
+
+```conf
+appendonly yes
+appendfsync no
+```
+
+**Data loss risk:** Several seconds (OS-controlled)
+
+**Performance overhead:** Minimal
+
+**Best for:** High-throughput scenarios where some loss is acceptable
+
+  </Tab>
+</Tabs>
+
+### AOF rewrite
+
+Over time, AOF files grow large. Rewrite creates a compact equivalent version:
+
+```conf
+# Automatically trigger rewrite when AOF is 100% larger than the base
+auto-aof-rewrite-percentage 100
+auto-aof-rewrite-min-size 64mb
+```
+
+Trigger a rewrite manually:
+
+```bash
+redis-cli BGREWRITEAOF
+```
+
+## Combining RDB and AOF
+
+For maximum durability, enable both mechanisms. On restart, FalkorDB uses the AOF file (better durability guarantees).
+
+<Tabs>
+  <Tab title="Balanced (recommended)">
+
+```conf
+save 900 1
+save 300 10
+save 60 1000
+appendonly yes
+appendfsync everysec
+```
+
+Good balance of performance and durability for most production use cases.
+
+  </Tab>
+  <Tab title="Maximum durability">
+
+```conf
+save 60 1
+appendonly yes
+appendfsync always
+```
+
+Minimizes data loss at the cost of write performance.
+
+  </Tab>
+  <Tab title="High performance">
+
+```conf
+save 900 1
+save 300 10
+appendonly no
+```
+
+Accepts some data loss in exchange for best write throughput.
+
+  </Tab>
+  <Tab title="Development / testing">
+
+```conf
+save ""
+appendonly no
+```
+
+Disables all persistence. Data is lost on restart.
+
+  </Tab>
+</Tabs>
+
+## Graph-level backup: DUMP and RESTORE
+
+For selective backup or migration of individual graphs, use Redis's `DUMP` and `RESTORE` commands.
+
+### DUMP
+
+Serialize a single graph to a portable binary format:
+
+```bash
+redis-cli DUMP mygraph > mygraph.dump
+```
+
+The serialized output includes the entire graph structure and data. It does not include TTL information by default.
+
+### RESTORE
+
+Restore a serialized graph:
+
+```bash
+redis-cli RESTORE mygraph 0 "<serialized-value>"
+```
+
+`RESTORE` options:
+- `REPLACE` — Overwrite existing key (Redis 3.0+)
+- `ABSTTL` — TTL as absolute Unix timestamp (Redis 5.0+)
+
+### When to use DUMP/RESTORE
+
+- Back up specific graphs rather than the full database
+- Move graphs between FalkorDB instances
+- Clone production graphs to test environments
+
+<Note>For full database backup, RDB snapshots are more efficient than running DUMP on every graph individually.</Note>
+
+## Monitoring persistence
+
+### Check persistence status
+
+```bash
+redis-cli INFO persistence
+```
+
+### Manual save operations
+
+```bash
+# Create RDB snapshot immediately (blocking)
+redis-cli SAVE
+
+# Create RDB snapshot in the background (non-blocking)
+redis-cli BGSAVE
+
+# Rewrite AOF file
+redis-cli BGREWRITEAOF
+```
+
+## Backup best practices
+
+1. Schedule periodic RDB snapshots using a cron job or orchestration tool
+2. Store backups in a separate location or object storage (S3, GCS, etc.)
+3. Regularly test restores to verify backup integrity
+4. Monitor disk space — ensure enough room for both RDB and AOF files
+5. Automate backup rotation to avoid unbounded disk growth

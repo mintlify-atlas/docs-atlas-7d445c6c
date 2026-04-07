@@ -1,0 +1,212 @@
+---
+title: "Centrality algorithms"
+description: "Measure node importance in a graph using PageRank and betweenness centrality."
+---
+
+Centrality algorithms assign a score to each node that reflects its structural importance in the graph. FalkorDB provides two centrality algorithms: PageRank for link-based influence, and betweenness centrality for connector importance.
+
+## PageRank
+
+PageRank measures node importance based on the number and quality of incoming relationships. A node receives a higher score when many highly-ranked nodes link to it. The algorithm was originally developed by Larry Page and Sergey Brin at Stanford University.
+
+The underlying assumption is that important nodes attract more connections from other important nodes. Scores are computed iteratively: each node distributes a portion of its score to the nodes it links to, and this process repeats until scores stabilize.
+
+### How it works
+
+1. Every node starts with an equal score of `1 / N` where `N` is the total number of nodes.
+2. At each iteration, each node's score is updated based on scores of nodes pointing to it, weighted by their out-degree.
+3. A damping factor (typically `0.85`) is applied to model the probability of a random traversal continuing vs. jumping to a random node.
+4. Iteration continues until scores converge or a maximum iteration count is reached.
+
+### Syntax
+
+```cypher
+CALL pagerank.stream([label], [relationship])
+YIELD node, score
+```
+
+### Parameters
+
+<ParamField path="body.label" type="string" default="null">
+  Label of nodes to include. If `null`, all nodes in the graph are used.
+</ParamField>
+
+<ParamField path="body.relationship" type="string" default="null">
+  Relationship type to traverse. If `null`, all relationship types are used.
+</ParamField>
+
+### Return values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `node` | Node | The node being evaluated |
+| `score` | Float | PageRank score for the node |
+
+### Example: Citation network
+
+<Steps>
+  <Step title="Create the graph">
+
+```cypher
+CREATE 
+  (paper1:Paper {title: 'Graph Algorithms in Database Systems'}),
+  (paper2:Paper {title: 'PageRank Applications'}),
+  (paper3:Paper {title: 'Data Mining Techniques'}),
+  (paper4:Paper {title: 'Network Analysis Methods'}),
+  (paper5:Paper {title: 'Social Network Graph Theory'}),
+  
+  (paper2)-[:CITES]->(paper1),
+  (paper3)-[:CITES]->(paper1),
+  (paper3)-[:CITES]->(paper2),
+  (paper4)-[:CITES]->(paper1),
+  (paper4)-[:CITES]->(paper3),
+  (paper5)-[:CITES]->(paper2),
+  (paper5)-[:CITES]->(paper4)
+```
+
+  </Step>
+  <Step title="Run PageRank on the citation network">
+
+```cypher
+CALL pagerank.stream('Paper', 'CITES')
+YIELD node, score
+RETURN node.title AS paper, score
+ORDER BY score DESC
+```
+
+  </Step>
+</Steps>
+
+**Expected result:**
+
+| paper | score |
+|-------|-------|
+| Graph Algorithms in Database Systems | `0.43` |
+| Data Mining Techniques | `0.21` |
+| PageRank Applications | `0.19` |
+| Network Analysis Methods | `0.14` |
+| Social Network Graph Theory | `0.03` |
+
+`Graph Algorithms in Database Systems` receives the highest score because it is cited by multiple papers, including `Data Mining Techniques` and `Network Analysis Methods`, which are themselves cited by others.
+
+### Interpreting scores
+
+<AccordionGroup>
+  <Accordion title="Scores are relative, not absolute">
+    PageRank scores reflect importance relative to other nodes in the graph. The sum of all scores equals `1.0`. A score of `0.43` means that node receives 43% of the total "rank" in the graph.
+  </Accordion>
+  <Accordion title="Scores follow a power-law distribution">
+    In most real-world graphs, a small number of nodes hold most of the rank. The majority of nodes will have low scores close to zero.
+  </Accordion>
+  <Accordion title="Label and relationship filters affect scores">
+    When you pass a `label` or `relationship` argument, PageRank runs only on the subgraph matching those filters. Scores are computed relative to that subgraph, not the full graph.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Betweenness centrality
+
+Betweenness centrality quantifies a node's importance based on how often it appears on the shortest paths between all other node pairs. Nodes that bridge otherwise unconnected parts of the graph score higher.
+
+This algorithm is useful for identifying key connectors, brokers, or bottlenecks in a network — nodes whose removal would most disrupt communication or flow.
+
+### How it works
+
+For every pair of nodes `(s, t)`, the algorithm counts the number of shortest paths from `s` to `t` that pass through each intermediate node `v`. The betweenness score of `v` is the sum of these fractions across all pairs.
+
+Because computing exact betweenness is expensive on large graphs (O(V × E)), FalkorDB supports sampling: a random subset of source nodes is used to approximate the full result.
+
+### Syntax
+
+```cypher
+CALL algo.betweenness({
+  nodeLabels: [<node_label>],
+  relationshipTypes: [<relationship_type>],
+  samplingSize: <int>,
+  samplingSeed: <int>
+})
+YIELD node, score
+```
+
+### Parameters
+
+<ParamField path="body.nodeLabels" type="string[]" default="[]">
+  Node labels to include. An empty array uses all labels.
+</ParamField>
+
+<ParamField path="body.relationshipTypes" type="string[]" default="[]">
+  Relationship types to traverse. An empty array uses all types.
+</ParamField>
+
+<ParamField path="body.samplingSize" type="integer" default="32">
+  Number of randomly sampled source nodes used to approximate betweenness. Higher values improve accuracy but increase runtime. If this exceeds the number of eligible source nodes, all eligible nodes are used.
+</ParamField>
+
+<ParamField path="body.samplingSeed" type="integer" default="0">
+  Random seed for reproducible sampling. `0` (the default) uses a time-based seed, which means results may vary between runs.
+</ParamField>
+
+### Return values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `node` | Node | The node being evaluated |
+| `score` | Float | Betweenness centrality score |
+
+### Example: Social network connectors
+
+<Steps>
+  <Step title="Create the graph">
+
+```cypher
+CREATE 
+  (a:Person {name: 'Alice'}),
+  (b:Person {name: 'Bob'}),
+  (c:Person {name: 'Charlie'}),
+  (d:Person {name: 'David'}),
+  (e:Person {name: 'Emma'}),
+  (a)-[:FRIEND]->(b),
+  (b)-[:FRIEND]->(c),
+  (b)-[:FRIEND]->(d),
+  (c)-[:FRIEND]->(e),
+  (d)-[:FRIEND]->(e)
+```
+
+  </Step>
+  <Step title="Rank persons by connector importance">
+
+```cypher
+CALL algo.betweenness({
+  'nodeLabels': ['Person'],
+  'relationshipTypes': ['FRIEND']
+})
+YIELD node, score
+RETURN node.name AS person, score
+ORDER BY score DESC
+```
+
+  </Step>
+</Steps>
+
+**Expected result:**
+
+| person | score |
+|--------|-------|
+| `Bob` | `6` |
+| `Charlie` | `2` |
+| `David` | `2` |
+| `Alice` | `0` |
+| `Emma` | `0` |
+
+Bob scores highest because every path from Alice to Charlie, David, or Emma must pass through him. Charlie and David each lie on paths to Emma. Alice and Emma are endpoints and never intermediate nodes.
+
+### Usage notes
+
+<Info>
+  Set `samplingSeed` to a fixed non-zero value when you need reproducible results across runs. With the default seed of `0`, sampling is randomized and scores may differ slightly between executions.
+</Info>
+
+- Scores are based on all shortest paths between node pairs within the filtered subgraph.
+- Nodes that serve as bridges between clusters tend to score higher.
+- Use `samplingSize` to trade accuracy for performance on large, dense graphs.

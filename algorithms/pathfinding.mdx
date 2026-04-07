@@ -1,0 +1,410 @@
+---
+title: "Pathfinding algorithms"
+description: "Traverse graphs and find paths using BFS, shortest paths (SPpaths, SSpaths), and minimum spanning forest (MSF)."
+---
+
+FalkorDB includes four pathfinding algorithms covering breadth-first traversal, weighted shortest paths, single-source path enumeration, and minimum spanning forest construction.
+
+## BFS
+
+Breadth-first search (BFS) traverses a graph level by level from a source node, visiting all neighbors at depth `d` before proceeding to depth `d+1`. It is useful for finding shortest unweighted paths, exploring a graph layer by layer, and generating friend-of-friend recommendations.
+
+### Syntax
+
+```cypher
+CALL algo.bfs(start_node, max_depth, relationship)
+YIELD nodes, edges
+```
+
+### Parameters
+
+<ParamField path="body.start_node" type="Node" required>
+  The node to start the BFS traversal from.
+</ParamField>
+
+<ParamField path="body.max_depth" type="integer" required>
+  Maximum depth to traverse. Controls how many levels from the source are explored.
+</ParamField>
+
+<ParamField path="body.relationship" type="string" default="null">
+  Relationship type to traverse. If `null`, all relationship types are followed.
+</ParamField>
+
+### Return values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nodes` | List | Visited nodes in breadth-first order |
+| `edges` | List | Edges traversed during the BFS |
+
+### Example: Friend recommendations in a social network
+
+BFS at depth 2 reveals friends-of-friends — strong candidates for recommendations.
+
+<Steps>
+  <Step title="Create the graph">
+
+```cypher
+CREATE 
+  (alice:Person {name: 'Alice', age: 28, city: 'New York'}),
+  (bob:Person {name: 'Bob', age: 32, city: 'Boston'}),
+  (charlie:Person {name: 'Charlie', age: 35, city: 'Chicago'}),
+  (david:Person {name: 'David', age: 29, city: 'Denver'}),
+  (eve:Person {name: 'Eve', age: 31, city: 'San Francisco'}),
+  (frank:Person {name: 'Frank', age: 27, city: 'Miami'}),
+
+  (alice)-[:FRIEND]->(bob),
+  (alice)-[:FRIEND]->(charlie),
+  (bob)-[:FRIEND]->(david),
+  (charlie)-[:FRIEND]->(eve),
+  (david)-[:FRIEND]->(frank),
+  (eve)-[:FRIEND]->(frank)
+```
+
+  </Step>
+  <Step title="Find friends of friends">
+
+```cypher
+MATCH (alice:Person {name: 'Alice'})
+CALL algo.bfs(alice, 2, 'FRIEND')
+YIELD nodes
+
+WHERE size(nodes) >= 3
+WITH alice, nodes[2] AS potential_friend
+WHERE NOT (alice)-[:FRIEND]->(potential_friend)
+RETURN potential_friend
+```
+
+  </Step>
+</Steps>
+
+<Warning>
+  Large `max_depth` values in highly connected graphs can cause exponential growth in the number of visited nodes. Start with small values and increase incrementally.
+</Warning>
+
+---
+
+## SPpaths
+
+`algo.SPpaths` finds the shortest path(s) between a **source** and a **target** node. It supports weighted traversal, cost constraints, direction control, and returning multiple paths.
+
+Use cases include finding the fastest driving route between two cities, the cheapest shipping option in a logistics network, or the shortest communication path in a computer network.
+
+### Syntax
+
+```cypher
+CALL algo.SPpaths({
+  sourceNode: <node>,
+  targetNode: <node>,
+  relTypes: [<relationship_type>],
+  weightProp: <property>,
+  costProp: <property>,
+  maxCost: <int>,
+  maxLen: <int>,
+  relDirection: "outgoing",
+  pathCount: <int>
+})
+YIELD path, pathWeight, pathCost
+```
+
+### Parameters
+
+<ParamField path="body.sourceNode" type="Node" required>
+  The starting node.
+</ParamField>
+
+<ParamField path="body.targetNode" type="Node" required>
+  The destination node.
+</ParamField>
+
+<ParamField path="body.relTypes" type="string[]" required>
+  List of relationship types to follow along the path.
+</ParamField>
+
+<ParamField path="body.weightProp" type="string" required>
+  Node or relationship property to minimize (e.g., `dist`, `time`).
+</ParamField>
+
+<ParamField path="body.costProp" type="string">
+  Secondary property used to constrain the total path value.
+</ParamField>
+
+<ParamField path="body.maxCost" type="integer">
+  Upper bound on the sum of `costProp` across the path.
+</ParamField>
+
+<ParamField path="body.maxLen" type="integer">
+  Maximum number of relationships allowed in the path.
+</ParamField>
+
+<ParamField path="body.relDirection" type="string" default="outgoing">
+  Traversal direction: `outgoing`, `incoming`, or `both`.
+</ParamField>
+
+<ParamField path="body.pathCount" type="integer" default="1">
+  Number of paths to return. `0` returns all shortest paths, `1` returns only the shortest, `n > 1` returns up to `n` paths.
+</ParamField>
+
+### Return values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `path` | Path | Discovered path from source to target |
+| `pathWeight` | Integer | Sum of `weightProp` along the path |
+| `pathCost` | Integer | Sum of `costProp` along the path (if used) |
+
+### Examples
+
+<CodeGroup>
+
+```cypher Shortest path by distance
+MATCH (a:City{name:'A'}), (g:City{name:'G'})
+CALL algo.SPpaths({
+  sourceNode: a,
+  targetNode: g,
+  relTypes: ['Road'],
+  weightProp: 'dist'
+})
+YIELD path, pathWeight
+RETURN pathWeight, [n in nodes(path) | n.name] AS pathNodes
+```
+
+```cypher Bounded cost path
+MATCH (a:City{name:'A'}), (g:City{name:'G'})
+CALL algo.SPpaths({
+  sourceNode: a,
+  targetNode: g,
+  relTypes: ['Road'],
+  weightProp: 'dist',
+  costProp: 'time',
+  maxCost: 12,
+  pathCount: 2
+})
+YIELD path, pathWeight, pathCost
+RETURN pathWeight, pathCost, [n in nodes(path) | n.name] AS pathNodes
+```
+
+</CodeGroup>
+
+**Shortest path by distance** — expected result:
+
+| pathWeight | pathNodes |
+|------------|-----------|
+| `12` | `[A, D, E, G]` |
+
+**Bounded cost path** — expected result (paths where total time ≤ 12):
+
+| pathWeight | pathCost | pathNodes |
+|------------|----------|-----------|
+| `16` | `10` | `[A, D, F, G]` |
+| `14` | `12` | `[A, D, C, F, G]` |
+
+---
+
+## SSpaths
+
+`algo.SSpaths` returns shortest paths from a **single source node** to all reachable nodes, subject to cost, length, and count constraints. Unlike `SPpaths`, no target node is specified — the algorithm fans out to the entire graph.
+
+### Syntax
+
+```cypher
+CALL algo.SSpaths({
+  sourceNode: <node>,
+  relTypes: [<relationship_type>],
+  weightProp: <property>,
+  costProp: <property>,
+  maxCost: <int>,
+  maxLen: <int>,
+  relDirection: "outgoing",
+  pathCount: <int>
+})
+YIELD path, pathWeight, pathCost
+```
+
+### Parameters
+
+<ParamField path="body.sourceNode" type="Node" required>
+  The starting node.
+</ParamField>
+
+<ParamField path="body.relTypes" type="string[]" required>
+  List of relationship types to follow.
+</ParamField>
+
+<ParamField path="body.weightProp" type="string">
+  Property to minimize along each path.
+</ParamField>
+
+<ParamField path="body.costProp" type="string">
+  Property used to constrain total path value.
+</ParamField>
+
+<ParamField path="body.maxCost" type="integer">
+  Upper bound on the sum of `costProp`.
+</ParamField>
+
+<ParamField path="body.maxLen" type="integer">
+  Maximum number of relationships in any returned path.
+</ParamField>
+
+<ParamField path="body.relDirection" type="string" default="outgoing">
+  Traversal direction: `outgoing`, `incoming`, or `both`.
+</ParamField>
+
+<ParamField path="body.pathCount" type="integer" default="1">
+  Number of paths per destination to return. `0` returns all shortest, `n > 1` returns up to `n`.
+</ParamField>
+
+### Return values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `path` | Path | Discovered path from the source to a reachable node |
+| `pathWeight` | Integer | Sum of `weightProp` along the path |
+| `pathCost` | Integer | Sum of `costProp` along the path (if used) |
+
+### Examples
+
+<CodeGroup>
+
+```cypher All paths within 10 km
+MATCH (a:City{name:'A'})
+CALL algo.SSpaths({
+  sourceNode: a,
+  relTypes: ['Road'],
+  costProp: 'dist',
+  maxCost: 10,
+  pathCount: 1000
+})
+YIELD path, pathCost
+RETURN pathCost, [n in nodes(path) | n.name] AS pathNodes
+ORDER BY pathCost
+```
+
+```cypher Top 5 shortest paths by distance
+MATCH (a:City{name:'A'})
+CALL algo.SSpaths({
+  sourceNode: a,
+  relTypes: ['Road'],
+  weightProp: 'dist',
+  pathCount: 5
+})
+YIELD path, pathWeight, pathCost
+RETURN pathWeight, pathCost, [n in nodes(path) | n.name] AS pathNodes
+ORDER BY pathWeight
+```
+
+</CodeGroup>
+
+**All paths within 10 km** — expected result:
+
+| pathCost | pathNodes |
+|----------|-----------|
+| `2` | `[A, D]` |
+| `3` | `[A, B]` |
+| `6` | `[A, D, C]` |
+| `7` | `[A, D, E]` |
+| `8` | `[A, B, D]` |
+| `8` | `[A, C]` |
+| `10` | `[A, B, E]` |
+
+---
+
+## MSF
+
+The Minimum Spanning Forest (MSF) algorithm computes the minimum spanning forest of a graph — a collection of minimum spanning trees, one per connected component. For a connected graph this is a single MST; for a disconnected graph it is one MST per component.
+
+The resulting forest contains no cycles and has exactly `N - C` edges, where `N` is the number of nodes and `C` is the number of connected components.
+
+Use cases:
+
+- **Network design**: minimize cable or pipeline costs when connecting locations
+- **Clustering**: identify natural groupings by analyzing forest structure
+- **Road networks**: connect all cities with minimum total construction cost
+
+### Syntax
+
+```cypher
+CALL algo.MSF([config])
+YIELD edges, nodes
+```
+
+### Parameters
+
+<ParamField path="body.nodeLabels" type="string[]">
+  Filter which nodes are included. Defaults to all labels.
+</ParamField>
+
+<ParamField path="body.relationshipTypes" type="string[]">
+  Filter which edges are traversed. Defaults to all relationship types.
+</ParamField>
+
+<ParamField path="body.objective" type="string" default="minimize">
+  Whether to `minimize` or `maximize` the total spanning tree weight.
+</ParamField>
+
+<ParamField path="body.weightAttribute" type="string">
+  The relationship property to use as edge weight. If omitted, the algorithm treats the graph as unweighted.
+</ParamField>
+
+### Return values
+
+| Name | Type | Description |
+|------|------|-------------|
+| `edges` | List | Edges that form each spanning tree |
+| `nodes` | List | Nodes included in each tree |
+
+### Example: Urban transportation network
+
+<Steps>
+  <Step title="Create the graph">
+
+```cypher
+CREATE 
+  (CityHall:GOV),
+  (CourtHouse:GOV),
+  (FireStation:GOV),
+  (Electricity:UTIL),
+  (Water:UTIL),
+  (Building_A:RES),
+  (Building_B:RES),
+  (CityHall)-[rA:ROAD {cost: 2.2}]->(CourtHouse),
+  (CityHall)-[rB:ROAD {cost: 8.0}]->(FireStation),
+  (CourtHouse)-[rC:ROAD {cost: 3.4}]->(Building_A),
+  (FireStation)-[rD:ROAD {cost: 3.0}]->(Building_B),
+  (Building_A)-[rF:ROAD {cost: 5.2}]->(Building_B),
+  (Electricity)-[rG:ROAD {cost: 0.7}]->(Building_A),
+  (Water)-[rH:ROAD {cost: 2.3}]->(Building_B),
+  (CityHall)-[tA:TRAM {cost: 1.5}]->(Building_A),
+  (CourtHouse)-[tB:TRAM {cost: 7.3}]->(Building_B),
+  (FireStation)-[tC:TRAM {cost: 1.2}]->(Electricity)
+RETURN *
+```
+
+  </Step>
+  <Step title="Compute minimum spanning forest">
+
+```cypher
+CALL algo.MSF({weightAttribute: 'cost'})
+YIELD edges, nodes
+RETURN edges, nodes
+```
+
+  </Step>
+</Steps>
+
+<Tip>
+  MSF treats all relationships as undirected. Run `algo.WCC` first to understand your graph's component structure before interpreting MSF results.
+</Tip>
+
+**Performance characteristics:**
+
+| Metric | Value |
+|--------|-------|
+| Time complexity | O(E log V) |
+| Space complexity | O(V + E) |
+| Implementation | Sparse matrix, variant of Kruskal's / Prim's algorithm |
+
+<Note>
+  Edges without the specified `weightAttribute` are only included if no other edges can connect the component. Ensure weight properties are numeric (integers or floats).
+</Note>

@@ -1,0 +1,614 @@
+---
+title: "Clauses"
+description: "Complete reference for all Cypher clauses supported in FalkorDB, with syntax descriptions and examples for each clause."
+---
+
+A Cypher query is built from one or more clauses. Reading clauses find data; writing clauses modify it; projecting clauses shape the result.
+
+<AccordionGroup>
+
+<Accordion title="MATCH">
+
+`MATCH` describes a graph pattern to search for. Nodes are written in parentheses `()` and relationships in brackets `[]`. Each entity can carry an optional alias, label/type, and property filters.
+
+```cypher
+MATCH (a:Actor)-[:ACT]->(m:Movie {title: 'Straight Outta Compton'})
+RETURN a.name
+```
+
+**Variable-length relationships** — traverse 1 to 3 hops:
+
+```cypher
+MATCH (charlie:Actor {name: 'Charlie Sheen'})-[:PLAYED_WITH*1..3]->(colleague:Actor)
+RETURN colleague
+```
+
+**Bidirectional traversal** — match regardless of direction:
+
+```cypher
+MATCH (person_a:Person)-[:KNOWS]-(person_b:Person)
+RETURN person_a, person_b
+```
+
+**Named paths** — capture an entire path into a variable:
+
+```cypher
+MATCH p = (charlie:Actor {name: 'Charlie Sheen'})-[:PLAYED_WITH*1..3]->(:Actor)
+RETURN nodes(p) AS actors
+```
+
+**Multi-hop patterns** — friends of friends:
+
+```cypher
+MATCH (me {name: 'swilly'})-[:FRIENDS_WITH]->()-[:FRIENDS_WITH]->(foaf)
+RETURN foaf
+```
+
+</Accordion>
+
+<Accordion title="OPTIONAL MATCH">
+
+`OPTIONAL MATCH` works like `MATCH` but produces `null` values for elements that cannot be resolved, rather than omitting the row entirely. It fills the same role as a LEFT JOIN in SQL.
+
+```cypher
+MATCH (p:Person)
+OPTIONAL MATCH (p)-[w:WORKS_AT]->(c:Company)
+WHERE w.start_date > 2016
+RETURN p, w, c
+```
+
+All `Person` nodes are returned. For each person that does not resolve the optional pattern, `w` and `c` are returned as `null`.
+
+Property accesses and function calls on `null` values return `null` rather than errors:
+
+```cypher
+MATCH (p:Person)
+OPTIONAL MATCH (p)-[w:WORKS_AT]->(c:Company)
+RETURN p, w.department, ID(c) AS company_id
+```
+
+<Warning>
+Attempting to create a relationship with a `null` endpoint will cause an error. If `c` is null for any record, the following query will fail for those records:
+
+```cypher
+MATCH (p:Person) OPTIONAL MATCH (p)-[w:WORKS_AT]->(c:Company)
+CREATE (c)-[:NEW_RELATION]->(:NEW_NODE)
+```
+</Warning>
+
+</Accordion>
+
+<Accordion title="WHERE">
+
+`WHERE` filters the results produced by the preceding clause. It accepts comparison operators, logical operators, pattern predicates, and label filters.
+
+**Comparison operators:**
+
+| Operator | Description |
+|----------|-------------|
+| `=` | Equal to |
+| `<>` | Not equal to |
+| `<` | Less than |
+| `<=` | Less than or equal to |
+| `>` | Greater than |
+| `>=` | Greater than or equal to |
+| `CONTAINS` | String contains substring |
+| `ENDS WITH` | String ends with substring |
+| `STARTS WITH` | String starts with substring |
+| `IN` | Value is in a list |
+
+**Combining predicates:**
+
+```cypher
+WHERE (actor.name = 'john doe' OR movie.rating > 8.8) AND movie.votes <= 250
+```
+
+**Pattern predicates** — filter by the existence of a graph pattern:
+
+```cypher
+MATCH (p:President), (s:State)
+WHERE NOT (p)-[:WON]->(s) AND (p)-[:GOVERNOR]->(s)
+RETURN p, s
+```
+
+**Label filtering:**
+
+```cypher
+MATCH (n)-[:R]->()
+WHERE n:L1 OR n:L2
+RETURN n
+```
+
+<Tip>
+Specifying labels directly in the MATCH pattern (e.g., `(n:L1)`) is more efficient than filtering in WHERE, as it allows the query planner to use label scans.
+</Tip>
+
+</Accordion>
+
+<Accordion title="RETURN">
+
+`RETURN` defines the columns of the result set. Use `alias.property` expressions, or just an alias to return all properties of an entity.
+
+```cypher
+RETURN person.name, person.age
+```
+
+**DISTINCT** — remove duplicate rows:
+
+```cypher
+RETURN DISTINCT friend_of_friend.name
+```
+
+**Aggregations** — all non-aggregated values become implicit grouping keys:
+
+```cypher
+RETURN movie.title, MAX(actor.age), MIN(actor.age)
+```
+
+| Aggregation function | Description |
+|---------------------|-------------|
+| `avg(expr)` | Average of numeric values |
+| `collect(expr)` | Collect values into a list |
+| `count(expr \| *)` | Count non-null evaluations |
+| `max(expr)` | Maximum value |
+| `min(expr)` | Minimum value |
+| `percentileCont(expr, p)` | Continuous percentile |
+| `percentileDisc(expr, p)` | Discrete percentile |
+| `stDev(expr)` | Sample standard deviation |
+| `sum(expr)` | Sum of numeric values |
+
+</Accordion>
+
+<Accordion title="ORDER BY">
+
+`ORDER BY` sorts the result set. Multiple properties can be listed; each can independently specify ascending or descending order. If no direction is given, ascending is the default.
+
+```cypher
+ORDER BY <alias.property [ASC|DESC], ...>
+```
+
+Sort friends by height; use weight to break ties (descending):
+
+```cypher
+MATCH (me {name: 'swilly'})-[:FRIENDS_WITH]->(friend)
+RETURN friend.name, friend.height, friend.weight
+ORDER BY friend.height, friend.weight DESC
+```
+
+</Accordion>
+
+<Accordion title="SKIP">
+
+`SKIP` omits a given number of records from the start of the result set. Useful for batch processing.
+
+```cypher
+SKIP <number of records to skip>
+```
+
+Retrieve the second batch of 100 `Person` nodes ordered by name:
+
+```cypher
+MATCH (p:Person)
+RETURN p
+ORDER BY p.name
+SKIP 100
+LIMIT 100
+```
+
+</Accordion>
+
+<Accordion title="LIMIT">
+
+`LIMIT` caps the number of records returned. When omitted, all matching records are returned.
+
+```cypher
+LIMIT <max records to return>
+```
+
+Return at most 10 actors:
+
+```cypher
+MATCH (a:Actor)
+RETURN a.name
+LIMIT 10
+```
+
+<Warning>
+`LIMIT` does not currently restrict eager operations such as `CREATE`, `SET`, `DELETE`, and `MERGE`. See [known limitations](/cypher/known-limitations) for details.
+</Warning>
+
+</Accordion>
+
+<Accordion title="CREATE">
+
+`CREATE` introduces new nodes and relationships into the graph.
+
+**Create a single node:**
+
+```cypher
+CREATE (n)
+```
+
+**Create a node with a label and properties:**
+
+```cypher
+CREATE (:Person {name: 'Kurt', age: 27})
+```
+
+**Create a relationship between existing and new nodes:**
+
+```cypher
+MATCH (a:Person)
+WHERE a.name = 'Kurt'
+CREATE (a)-[:MEMBER]->(:Band {name: 'Nirvana'})
+```
+
+**Create a complete pattern in one statement:**
+
+```cypher
+CREATE (jim:Person {name: 'Jim', age: 29})-[:FRIENDS]->(pam:Person {name: 'Pam', age: 27})-[:WORKS]->(:Employer {name: 'Dunder Mifflin'})
+```
+
+All entities within the pattern that are not already bound (matched) will be created.
+
+</Accordion>
+
+<Accordion title="MERGE">
+
+`MERGE` ensures a pattern exists in the graph — either by matching existing data or creating it. It is a combination of `MATCH` and `CREATE`.
+
+**Merge a single node:**
+
+```cypher
+MERGE (michael:Person {name: 'Michael Douglas'})
+```
+
+**Merge with ON CREATE and ON MATCH directives:**
+
+```cypher
+UNWIND ['Charlie Sheen', 'Michael Douglas', 'Tamara Tunie'] AS actor_name
+MATCH (movie:Movie {name: 'Wall Street'})
+MERGE (person {name: actor_name})-[:ACTED_IN]->(movie)
+ON CREATE SET person.first_role = movie.name
+```
+
+**Avoid duplicate nodes — use separate MERGE clauses per entity:**
+
+```cypher
+MERGE (charlie {name: 'Charlie Sheen'})
+MERGE (wallStreet:Movie {name: 'Wall Street'})
+MERGE (charlie)-[r:ACTED_IN]->(wallStreet)
+```
+
+<Note>
+Merging a full path in one clause may create duplicate nodes if part of the pattern does not match. Merge each node independently first, then merge the relationship.
+</Note>
+
+</Accordion>
+
+<Accordion title="DELETE">
+
+`DELETE` removes nodes and relationships from the graph. Deleting a node automatically removes all of its incoming and outgoing relationships.
+
+**Delete a node (and all its relationships):**
+
+```cypher
+MATCH (p:Person {name: 'Jim'})
+DELETE p
+```
+
+**Delete a specific relationship:**
+
+```cypher
+MATCH (:Person {name: 'Jim'})-[r:FRIENDS]->()
+DELETE r
+```
+
+**Delete all nodes and relationships in a graph:**
+
+```cypher
+MATCH (n)
+DETACH DELETE n
+```
+
+**Conditional deletion:**
+
+```cypher
+MATCH (p:Person)
+WHERE p.age < 18
+DELETE p
+```
+
+</Accordion>
+
+<Accordion title="REMOVE">
+
+`REMOVE` deletes properties from nodes or relationships, and removes labels from nodes.
+
+**Setup:**
+
+```cypher
+CREATE
+  (billy:Player {name: 'Billy', score: 84}),
+  (andy:Player {name: 'Andy', score: 21}),
+  (lori:Player:Admin {name: 'Lori', score: 90})
+```
+
+**Remove a property:**
+
+```cypher
+MATCH (n {name: 'Andy'})
+REMOVE n.score
+RETURN n.name, n.score
+```
+
+| n.name | n.score |
+|--------|---------|
+| "Andy" | null |
+
+**Remove a label:**
+
+```cypher
+MATCH (n {name: 'Lori'})
+REMOVE n:Admin
+RETURN n.name, labels(n)
+```
+
+| n.name | labels(n) |
+|--------|-----------|
+| "Lori" | [Player] |
+
+**Remove multiple labels:**
+
+```cypher
+MATCH (n:Player {name: 'Lori'})
+REMOVE n:Admin:Player
+RETURN n.name, labels(n)
+```
+
+</Accordion>
+
+<Accordion title="SET">
+
+`SET` creates or updates properties on nodes and relationships.
+
+**Set a single property:**
+
+```cypher
+MATCH (n {name: 'Jim'})
+SET n.name = 'Bob'
+```
+
+**Set multiple properties:**
+
+```cypher
+MATCH (n {name: 'Jim', age: 32})
+SET n.age = 33, n.name = 'Bob'
+```
+
+**Replace all properties with a map (`=`):**
+
+```cypher
+MATCH (n {name: 'Jim', age: 32})
+SET n = {age: 33, name: 'Bob'}
+```
+
+All prior properties are removed and replaced by the map.
+
+**Merge properties with a map (`+=`):**
+
+```cypher
+MATCH (n {name: 'Jim', age: 32})
+SET n += {age: 33}
+```
+
+Only the specified properties are updated; others are preserved.
+
+**Remove a property by setting it to null:**
+
+```cypher
+MATCH (n {name: 'Jim'})
+SET n.name = NULL
+```
+
+</Accordion>
+
+<Accordion title="WITH">
+
+`WITH` chains query parts together, passing results from one part to the next. Variables not included in `WITH` are dropped from scope.
+
+**Filter by an aggregated value:**
+
+```cypher
+MATCH (p:Person)
+WITH AVG(p.age) AS average_age
+MATCH (:Person)-[:PARENT_OF]->(child:Person)
+WHERE child.age > average_age
+RETURN child
+```
+
+**Apply modifiers mid-query:**
+
+```cypher
+MATCH (u:User)
+WITH u AS nonrecent
+ORDER BY u.lastVisit
+LIMIT 3
+SET nonrecent.should_contact = true
+```
+
+`WITH` supports `DISTINCT`, `ORDER BY`, `SKIP`, and `LIMIT` to shape data before the next clause.
+
+</Accordion>
+
+<Accordion title="UNION">
+
+`UNION` combines the results of two or more queries into a single result set. Column names and counts must be identical across all subqueries.
+
+**UNION** removes duplicate rows; **UNION ALL** keeps all rows.
+
+```cypher
+MATCH (n:Actor) RETURN n.name AS name
+UNION ALL
+MATCH (n:Movie) RETURN n.title AS name
+```
+
+</Accordion>
+
+<Accordion title="UNWIND">
+
+`UNWIND` transforms a list into individual rows — one row per list element.
+
+**Unwind an array property:**
+
+```cypher
+MATCH (p)
+UNWIND p.array AS y
+RETURN y
+```
+
+**Create multiple nodes from a list:**
+
+```cypher
+UNWIND ['Alice', 'Bob', 'Charlie'] AS name
+CREATE (:Person {name: name})
+```
+
+**Process a list of maps:**
+
+```cypher
+WITH [{name: 'Alice', age: 30}, {name: 'Bob', age: 25}] AS people
+UNWIND people AS person
+CREATE (:Person {name: person.name, age: person.age})
+```
+
+</Accordion>
+
+<Accordion title="FOREACH">
+
+`FOREACH` iterates over a list and applies updating clauses (`CREATE`, `MERGE`, `SET`, `REMOVE`, `DELETE`, or nested `FOREACH`) for each element. The outer query record is passed through unchanged. Variables introduced inside `FOREACH` are not visible outside it.
+
+**Create nodes from a list:**
+
+```cypher
+FOREACH (i IN [1, 2, 3, 4] | CREATE (n:N {v: i}))
+```
+
+**Mark nodes along a path:**
+
+```cypher
+MATCH p = (hotel:HOTEL {City: 'Toronto'})-[r:ROAD*..5]->(rest:RESTAURANT {type: 'Steakhouse'})
+WHERE sum(r.length) <= 15 AND hotel.stars >= 4 AND rest.Michelin_stars >= 2
+FOREACH (n IN nodes(p) | SET n.part_of_path = true)
+```
+
+**Conditional update using CASE:**
+
+```cypher
+MATCH (h:HOTEL)
+OPTIONAL MATCH (h)-[b:BUYS_FROM]->(bakery:BAKERY)
+FOREACH (do_perform IN CASE WHEN b IS NULL THEN [1] ELSE [] END |
+  MERGE (h)-[b2:BUYS_FROM]->(s:SUPPLIER {supplies_bread: true})
+  SET b2.direct = false
+)
+```
+
+</Accordion>
+
+<Accordion title="CALL {}">
+
+`CALL {}` executes a subquery once per input record. The subquery can be returning (changing the record count) or non-returning (side-effects only).
+
+Variables from the outer scope must be imported via an opening `WITH` clause.
+
+**Post-UNION processing — find cheapest and most expensive items:**
+
+```cypher
+CALL {
+  MATCH (s:Store {name: 'Walmart'})-[:SELLS]->(i:Item)
+  RETURN i AS item ORDER BY i.price ASC LIMIT 1
+  UNION
+  MATCH (s:Store {name: 'Walmart'})-[:SELLS]->(i:Item)
+  RETURN i AS item ORDER BY i.price DESC LIMIT 1
+}
+SET item.of_interest = true
+RETURN item.name AS name, item.price AS price
+```
+
+**Isolated aggregation per row:**
+
+```cypher
+MATCH (item:Item)
+CALL {
+  WITH item
+  MATCH (item)-[s:SOLD_TO {advertisement_intensity: 10}]->(c:Customer)
+  WHERE s.date > '01-01-2023' AND s.date < '01-02-2023'
+  RETURN count(s) AS item_sales_ads_high
+}
+RETURN item.name AS name, item_sales_ads_high
+```
+
+**Non-returning side-effect:**
+
+```cypher
+MATCH (item:Item)
+CALL {
+  WITH item
+  MATCH (item)-[s:SOLD_TO]->(c:Customer)
+  WITH item, count(s) AS item_sales
+  WHERE item_sales > 100
+  SET item.popular = true
+}
+RETURN item
+```
+
+</Accordion>
+
+<Accordion title="LOAD CSV">
+
+`LOAD CSV` imports data from local or remote CSV files. Each row is accessible as a list (or map when `WITH HEADERS` is used).
+
+**Basic import:**
+
+```cypher
+LOAD CSV FROM 'file://actors.csv' AS row
+MERGE (a:Actor {name: row[0], birth_year: toInteger(row[1])})
+```
+
+**With headers:**
+
+```cypher
+LOAD CSV WITH HEADERS FROM 'file://actors.csv' AS row
+MERGE (a:Actor {name: row['name'], birth_year: toInteger(row['birthyear'])})
+```
+
+**Custom field delimiter:**
+
+```cypher
+LOAD CSV FROM 'file://actors.csv' AS row FIELDTERMINATOR ';'
+RETURN row LIMIT 10
+```
+
+**Remote HTTPS file:**
+
+```cypher
+LOAD CSV WITH HEADERS FROM 'https://calmcode.io/static/data/bigmac.csv' AS row
+RETURN row LIMIT 4
+```
+
+**Handle missing entries using SET from a map:**
+
+```cypher
+LOAD CSV FROM 'file://missing_entries.csv' AS row
+CREATE (a:Actor)
+SET a = row
+RETURN a
+```
+
+<Note>
+Local `file://` URIs are resolved relative to the FalkorDB data import directory. All parsed CSV values are treated as strings; use type conversion functions such as `toInteger()` to cast them.
+</Note>
+
+</Accordion>
+
+</AccordionGroup>

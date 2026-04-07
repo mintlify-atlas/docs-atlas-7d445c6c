@@ -1,0 +1,446 @@
+---
+title: 'Migration'
+description: 'Migrate to FalkorDB from Neo4j, RedisGraph, SQL databases, Kùzu, and RDF data stores. Step-by-step guides with concrete commands for each source system.'
+---
+
+FalkorDB provides migration tooling for the most common source systems. Choose the tab that matches your current database.
+
+<Tabs>
+  <Tab title="RedisGraph">
+
+FalkorDB is fully compatible with RedisGraph RDB files, making this the simplest migration path.
+
+<Steps>
+  <Step title="Create an RDB snapshot from RedisGraph">
+
+```bash
+# Connect to your RedisGraph instance
+redis-cli
+
+# Create snapshot in background (recommended for production)
+BGSAVE
+
+# Or blocking snapshot
+SAVE
+```
+
+This creates a `dump.rdb` file in your Redis data directory.
+
+  </Step>
+  <Step title="Load the RDB file into FalkorDB">
+
+Place the `dump.rdb` file in a local directory, then start FalkorDB with that directory mounted:
+
+```bash
+docker run -it -p 6379:6379 \
+  -v $(pwd):/data \
+  -e REDIS_ARGS="--dir /data --dbfilename dump.rdb" \
+  falkordb/falkordb
+```
+
+  </Step>
+  <Step title="Verify the migration">
+
+```bash
+redis-cli
+
+# List all graphs
+GRAPH.LIST
+
+# Verify data in a specific graph
+GRAPH.QUERY your_graph_name "MATCH (n) RETURN count(n)"
+```
+
+  </Step>
+</Steps>
+
+**Best practices:**
+1. Verify the RDB file integrity before and after transfer
+2. Test the migration in a staging environment before production
+3. Keep backups of both the source RedisGraph data and the RDB file
+4. Monitor FalkorDB performance after migration and verify queries work correctly
+
+  </Tab>
+  <Tab title="Neo4j">
+
+Migration from Neo4j uses a Python-based extractor to export data to CSV, then loads those CSVs into FalkorDB.
+
+**Prerequisites:**
+- Python 3.9+
+- Neo4j instance (local or remote)
+- FalkorDB instance
+- [Neo4j-to-FalkorDB tools](https://github.com/FalkorDB/Neo4j-to-FalkorDB)
+
+<Steps>
+  <Step title="Analyze your Neo4j database and generate a config template">
+
+```bash
+python3 neo4j_to_csv_extractor.py \
+  --password <your-neo4j-password> \
+  --generate-template migrate_config.json \
+  --analyze-only
+```
+
+This shows your schema (node labels, relationship types, property counts) and generates a `migrate_config.json` template for customizing label and property mappings.
+
+  </Step>
+  <Step title="Extract data to CSV">
+
+```bash
+python3 neo4j_to_csv_extractor.py \
+  --password <your-neo4j-password> \
+  --config migrate_config.json
+```
+
+The script creates the following in the `csv_output` directory:
+- `nodes_<label>.csv` — one file per node label
+- `edges_<type>.csv` — one file per relationship type
+- `indexes.csv` and `constraints.csv`
+- `load_to_falkordb.cypher` — generated load script
+
+**Multi-tenant extraction:**
+
+```bash
+# Property-based tenant segregation
+python3 neo4j_to_csv_extractor.py \
+  --password <your-neo4j-password> \
+  --tenant-mode property --tenant-filter tenantId
+
+# Label-based tenant segregation
+python3 neo4j_to_csv_extractor.py \
+  --password <your-neo4j-password> \
+  --tenant-mode label --tenant-filter TenantLabel
+```
+
+  </Step>
+  <Step title="Load CSV data into FalkorDB">
+
+Using the Python loader:
+
+```bash
+python3 falkordb_csv_loader.py MOVIES --port 6379 --stats
+```
+
+For large datasets, use the Rust loader for significantly better performance:
+
+```bash
+git clone https://github.com/FalkorDB/FalkorDB-Loader-RS
+cd FalkorDB-Loader-RS
+cargo build --release
+
+./target/release/falkordb-loader MOVIES \
+  --host localhost \
+  --port 6379 \
+  --csv-dir ./csv_output \
+  --batch-size 5000 \
+  --stats
+```
+
+**Multi-tenant loading:**
+
+```bash
+python3 falkordb_csv_loader.py MYAPP --multi-graph --port 6379
+```
+
+This creates a separate graph per tenant (e.g., `MYAPP_shopfast`, `MYAPP_cloudserve`).
+
+  </Step>
+  <Step title="Validate the migration">
+
+Run the same query in both Neo4j and FalkorDB and compare results:
+
+```cypher
+MATCH p=()-[:REVIEWED]->() RETURN p LIMIT 25;
+```
+
+  </Step>
+</Steps>
+
+**Extractor options:**
+
+| Option | Description | Default |
+|---|---|---|
+| `--uri` | Neo4j URI | `bolt://localhost:7687` |
+| `--username` | Neo4j username | `neo4j` |
+| `--password` | Neo4j password (required) | — |
+| `--database` | Neo4j database name | — |
+| `--batch-size` | Extraction batch size | — |
+| `--nodes-only` | Extract only nodes | — |
+| `--edges-only` | Extract only relationships | — |
+| `--config` | Path to migration config JSON | — |
+
+  </Tab>
+  <Tab title="SQL">
+
+The [DM-SQL-to-FalkorDB](https://github.com/FalkorDB/DM-SQL-to-FalkorDB) toolkit provides Rust-based CLI loaders for initial load and ongoing incremental sync from SQL sources.
+
+**Supported sources:** BigQuery, ClickHouse, Databricks, MariaDB, MySQL, PostgreSQL, Snowflake, Spark SQL, SQL Server
+
+**Prerequisites:**
+- Rust toolchain (Cargo)
+- Network access to the source system
+- A reachable FalkorDB endpoint (e.g., `falkor://127.0.0.1:6379`)
+
+```bash
+git clone https://github.com/FalkorDB/DM-SQL-to-FalkorDB.git
+cd DM-SQL-to-FalkorDB
+```
+
+### Run a loader
+
+Each loader follows the same pattern: build, then run with a YAML config file.
+
+<CodeGroup>
+
+```bash PostgreSQL
+cd PostgreSQL-to-FalkorDB/postgres-to-falkordb
+cargo build --release
+
+# One-shot migration
+cargo run --release -- --config path/to/config.yaml
+
+# Continuous sync
+cargo run --release -- --config path/to/config.yaml --daemon --interval-secs 60
+```
+
+```bash MySQL
+cd MySQL-to-FalkorDB
+cargo build --release
+
+# One-shot migration
+cargo run --release -- --config mysql.incremental.yaml
+
+# Continuous sync
+cargo run --release -- --config mysql.incremental.yaml --daemon --interval-secs 60
+```
+
+```bash Snowflake
+cd Snowflake-to-FalkorDB
+cargo build --release
+
+# One-shot migration
+cargo run --release -- --config path/to/config.yaml
+
+# Continuous sync
+cargo run --release -- --config path/to/config.yaml --daemon --interval-secs 300
+```
+
+```bash SQL Server
+cd SQLServer-to-FalkorDB
+cargo build --release
+
+# One-shot migration
+cargo run --release -- --config sqlserver.incremental.yaml
+
+# Continuous sync
+cargo run --release -- --config sqlserver.incremental.yaml --daemon --interval-secs 60
+```
+
+</CodeGroup>
+
+### Schema introspection and template scaffolding
+
+Before writing a config, introspect your source schema:
+
+```bash
+# Print normalized schema summary
+cargo run --release -- --config path/to/config.yaml --introspect-schema
+
+# Generate a starter mapping template
+cargo run --release -- --config path/to/config.yaml --generate-template --output scaffold.yaml
+```
+
+<Note>Generated templates are scaffolds. Review relationship semantics, incremental logic, and delete behavior before running in production.</Note>
+
+### Purge modes
+
+```bash
+# Purge the full graph before loading
+cargo run --release -- --config path/to/config.yaml --purge-graph
+
+# Purge specific mappings
+cargo run --release -- --config path/to/config.yaml --purge-mapping customers
+```
+
+Purge is supported by BigQuery, ClickHouse, MariaDB, MySQL, Snowflake, and SQL Server.
+
+### Control plane (web UI)
+
+An optional web UI provides config authoring, schema preview, run orchestration, and metrics:
+
+```bash
+cd control-plane/server
+cargo run --release
+```
+
+Default URL: `http://localhost:3003`
+
+### Operational tips
+
+Define node mappings before edge mappings (edges reference nodes), use stable primary keys for `MERGE` operations, and `RUST_LOG=info` for richer diagnostics. Keep state files on durable storage for long-running sync setups.
+
+  </Tab>
+  <Tab title="Kùzu">
+
+Migration from Kùzu uses a Python exporter for schema discovery and CSV export, then the FalkorDB Rust loader for high-performance import.
+
+**Prerequisites:**
+- Python 3.9+
+- `kuzu` Python package: `pip3 install kuzu`
+- FalkorDB instance
+- [Kuzu-to-FalkorDB tools](https://github.com/FalkorDB/Kuzu-to-FalkorDB)
+
+```bash
+git clone https://github.com/FalkorDB/Kuzu-to-FalkorDB.git
+cd Kuzu-to-FalkorDB
+```
+
+<Steps>
+  <Step title="Export from Kùzu to CSV">
+
+```bash
+# Basic export
+python3 kuzu_to_falkordb_export.py --db path/to/your/database
+
+# With schema documentation
+python3 kuzu_to_falkordb_export.py \
+  --db network_it_smart_db \
+  --schema schema.json \
+  --output falkordb_import
+```
+
+The exporter automatically discovers all node types and relationship types, and generates `nodes_<NodeType>.csv` (per node type), `edges_<EdgeType>.csv` (per relationship type), and `schema.json` (optional export metadata).
+
+  </Step>
+  <Step title="Load into FalkorDB">
+
+Build the Rust loader:
+
+```bash
+git clone https://github.com/FalkorDB/FalkorDB-Loader-RS
+cd FalkorDB-Loader-RS
+cargo build --release
+```
+
+Load the exported files:
+
+```bash
+./target/release/falkordb-loader my_graph \
+  --host localhost \
+  --port 6379 \
+  --csv-dir ./falkordb_import \
+  --batch-size 5000 \
+  --stats
+```
+
+  </Step>
+</Steps>
+
+**Exporter options:**
+
+| Option | Description | Default |
+|---|---|---|
+| `--db` | Path to Kùzu database (required) | — |
+| `--schema` | Path to output schema JSON file | None |
+| `--output` | Output directory for CSV files | `csv_output` |
+
+  </Tab>
+  <Tab title="RDF">
+
+Migration from RDF (TTL) files uses a Python extractor for schema discovery and CSV export, then loads into FalkorDB.
+
+**Prerequisites:**
+- Python 3.6+
+- Dependencies from `requirements.txt`
+- FalkorDB instance
+- [rdf-to-falkordb tools](https://github.com/FalkorDB/rdf-to-falkordb)
+
+```bash
+git clone https://github.com/FalkorDB/rdf-to-falkordb.git
+cd rdf-to-falkordb
+pip3 install -r requirements.txt
+```
+
+<Steps>
+  <Step title="Extract the ontology from your TTL file">
+
+```bash
+python3 rdf_to_csv_extractor.py import/<rdf-ttl-file.ttl> \
+  --extract-ontology config/<your-config.json>
+```
+
+Review and customize the generated JSON configuration to control how RDF triplets map to FalkorDB nodes and relationships.
+
+  </Step>
+  <Step title="Export data to CSV">
+
+```bash
+python3 rdf_to_csv_extractor.py import/<rdf-ttl-file.ttl> \
+  --config config/<your-config.json> \
+  --output-dir <your-project-subfolder>
+```
+
+With URI shortening and preview:
+
+```bash
+python3 rdf_to_csv_extractor.py import/<rdf-ttl-file.ttl> \
+  --config config/<your-config.json> \
+  --shorten-uris \
+  --output-dir <your-project-subfolder> \
+  --csv-output-peek
+```
+
+  </Step>
+  <Step title="Load into FalkorDB">
+
+Using the Python loader (included in the repository):
+
+```bash
+python3 falkordb_csv_loader.py <graph-name> \
+  --csv-dir <your-project-subfolder> \
+  --merge-mode \
+  --stats
+```
+
+For large datasets, use the Rust loader:
+
+```bash
+./target/release/falkordb-loader <graph-name> \
+  --csv-dir <your-project-subfolder> \
+  --batch-size 5000 \
+  --stats
+```
+
+  </Step>
+</Steps>
+
+**Complete example (VGF141 dataset):**
+
+```bash
+# 1. Extract ontology
+python3 rdf_to_csv_extractor.py import/VGF141.ttl \
+  --extract-ontology config/vgf141_config.json
+
+# 2. Export data
+python3 rdf_to_csv_extractor.py import/VGF141.ttl \
+  --config config/vgf141_config.json \
+  --shorten-uris \
+  --output-dir vgf \
+  --csv-output-peek
+
+# 3. Load into FalkorDB
+python3 falkordb_csv_loader.py VGF141 --csv-dir vgf --merge-mode --stats
+```
+
+**Extractor options:**
+
+| Option | Description | Default |
+|---|---|---|
+| `--config` | Path to ontology config JSON | — |
+| `--extract-ontology` | Extract ontology to specified file | `extracted_ontology_config.json` |
+| `--output-dir` | Output directory for CSV files | `csv_output` |
+| `--shorten-uris` | Convert long URIs to shorter representations | `False` |
+| `--csv-output-peek` | Show first 3 lines of generated CSV files | `False` |
+
+  </Tab>
+</Tabs>

@@ -1,0 +1,124 @@
+---
+title: "Enterprise"
+description: "FalkorDB Cloud Enterprise tier for mission-critical workloads. Custom pricing, VPC peering, hourly backups, advanced monitoring, and a dedicated account manager."
+---
+
+FalkorDB Cloud Enterprise is designed for mission-critical applications that require the highest levels of security, availability, and dedicated operational support. Every available enterprise feature is included, and deployment configurations are tailored to your specific infrastructure, scale, and compliance requirements.
+
+<Info>
+  Enterprise pricing is custom. [Contact our sales team](mailto:info@falkordb.com) or [schedule a consultation](https://www.falkordb.com/get-a-demo/) to get a quote tailored to your workload.
+</Info>
+
+## What's included
+
+<CardGroup cols={2}>
+  <Card title="VPC Peering" icon="network-wired">
+    Deploy FalkorDB inside your own Virtual Private Cloud. Your database is accessible only through your private network — no public endpoints exposed.
+  </Card>
+  <Card title="Dedicated cluster deployment" icon="server">
+    Your database runs on dedicated infrastructure sized and configured for your workload. No shared resources with other customers.
+  </Card>
+  <Card title="High Availability" icon="shield-check">
+    Multi-zone deployment with primary and replica nodes. Automated failover keeps your application running through zone-level failures.
+  </Card>
+  <Card title="Hourly automated backups" icon="clock-rotate-left">
+    Backups run every hour, giving you fine-grained recovery points. Free and Startup tiers receive backups every 12 hours; Enterprise gets hourly.
+  </Card>
+  <Card title="Advanced Monitoring" icon="chart-line">
+    Full observability into your database's performance, query latency, memory usage, and replication status.
+  </Card>
+  <Card title="Dedicated Account Manager" icon="user-tie">
+    A named account manager who understands your deployment, escalates issues on your behalf, and helps you plan capacity.
+  </Card>
+</CardGroup>
+
+## Security features
+
+Enterprise includes the full set of security controls available in FalkorDB Cloud.
+
+**TLS encryption**
+
+All data in transit between your application and FalkorDB is encrypted using TLS. Your database client must be configured to use TLS; plaintext connections are not accepted.
+
+**VPC isolation**
+
+Your FalkorDB instance runs inside a Virtual Private Cloud, isolating it from the public internet. You connect using private IP addresses within your network. This prevents unauthorized connection attempts and gives you full control over which services can reach the database.
+
+**Graph Access Control**
+
+FalkorDB's built-in access control lets you define which users and applications can read or write to specific graphs within your instance. Multi-tenancy support means each tenant's data remains isolated even when sharing the same FalkorDB deployment.
+
+**Continuous Persistence**
+
+Data is written to disk using both AOF (Append-Only File) logs and periodic snapshots. Committed transactions survive crashes and restarts without data loss.
+
+## Cloud providers
+
+Enterprise is the only tier that supports all three cloud platforms.
+
+| Provider | Availability |
+| :--- | :--- |
+| Amazon Web Services (AWS) | Available |
+| Google Cloud Platform (GCP) | Available |
+| Microsoft Azure | Available (BYOC) |
+
+Azure is available as a Bring Your Own Cloud (BYOC) deployment, where FalkorDB provisions into your existing Azure environment.
+
+## Deployment and customization
+
+Enterprise deployments are configured based on your requirements:
+
+- **Instance sizing** — cores, memory, and storage tailored to your dataset and query patterns
+- **Replication topology** — standalone, replicated, or clustered based on your availability requirements
+- **Region selection** — deploy in the AWS, GCP, or Azure region closest to your application
+- **Compliance requirements** — deployment options designed to meet your organization's security and regulatory needs
+- **Custom SLAs** — support response times and escalation paths defined for your workload
+
+<Tip>
+  Architecture consultations are available for Enterprise customers. A FalkorDB solutions architect can advise on graph schema design, query optimization, and integration patterns for your specific use case.
+</Tip>
+
+## Full feature list
+
+| Feature | Enterprise |
+| :--- | :---: |
+| Multi-Graph / Multi-Tenancy | ✓ |
+| Graph Access Control | ✓ |
+| TLS | ✓ |
+| VPC Peering | ✓ |
+| Cluster Deployment | ✓ |
+| High Availability | ✓ |
+| Multi-zone Deployment | ✓ |
+| Scalability | ✓ |
+| Continuous Persistence | ✓ |
+| Automated Backups | Every hour |
+| Advanced Monitoring | ✓ |
+| Dedicated Account Manager | ✓ |
+| Support | Dedicated |
+| Cloud Providers | AWS, GCP, Azure (BYOC) |
+
+## How to get started
+
+<Steps>
+  <Step title="Schedule a consultation">
+    Book a call with a FalkorDB solutions architect. You'll discuss your workload requirements, data model, scale targets, and compliance needs.
+
+    [Schedule a consultation](https://www.falkordb.com/get-a-demo/)
+  </Step>
+  <Step title="Receive a custom proposal">
+    The solutions team will prepare a deployment configuration and pricing proposal based on your requirements.
+  </Step>
+  <Step title="Provision your deployment">
+    Once agreed, FalkorDB provisions your dedicated cluster in your chosen cloud provider and region. The deployment is configured to your specifications before handoff.
+  </Step>
+  <Step title="Onboard with your account manager">
+    Your dedicated account manager will guide you through connecting your application, setting up monitoring, and validating the deployment against your requirements.
+  </Step>
+</Steps>
+
+## Contact
+
+To discuss Enterprise pricing or schedule a consultation:
+
+- **Email:** [info@falkordb.com](mailto:info@falkordb.com)
+- **Schedule a call:** [falkordb.com/get-a-demo](https://www.falkordb.com/get-a-demo/)

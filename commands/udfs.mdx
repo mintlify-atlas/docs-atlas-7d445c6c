@@ -1,0 +1,643 @@
+---
+title: "User-defined functions"
+description: "Extend FalkorDB with custom JavaScript functions using GRAPH.UDF commands. Load, list, and manage UDF libraries and use the falkor and graph APIs."
+---
+
+FalkorDB supports User-Defined Functions (UDFs) — custom functions written in JavaScript that are loaded into the database and called directly from Cypher queries, just like built-in functions.
+
+UDFs enable functionality that is too specific to be part of the standard FalkorDB function set. Examples include custom string transformations, graph traversal algorithms, and similarity metrics.
+
+<Note>
+UDFs cannot modify the graph. Write operations (creating, updating, or deleting nodes and relationships) are not permitted inside a UDF.
+</Note>
+
+## Quick start
+
+The following example loads a `StringUtils` library with a single function `UpperCaseOdd`, then calls it from a query:
+
+```python
+from falkordb import FalkorDB
+
+db = FalkorDB(host='localhost', port=6379)
+
+lib = "StringUtils"
+
+script = """
+function UpperCaseOdd(s) {
+    return s.split('')
+        .map((char, i) => {
+            if (i % 2 !== 0) {
+                return char.toUpperCase();
+            }
+            return char;
+        })
+    .join('');
+};
+
+falkor.register('UpperCaseOdd', UpperCaseOdd);
+"""
+
+db.udf_load(lib, script)
+
+graph = db.select_graph("G")
+s = graph.query("RETURN StringUtils.UpperCaseOdd('abcdef')").result_set[0][0]
+print(f"s: {s}")  # prints 'aBcDeF'
+```
+
+---
+
+## GRAPH.UDF LOAD
+
+Loads a JavaScript UDF library into FalkorDB. Use the `REPLACE` keyword to overwrite an already-registered library.
+
+**Syntax**
+
+```bash
+GRAPH.UDF LOAD [REPLACE] lib script
+```
+
+<ParamField path="REPLACE" type="keyword">
+  If provided, replaces an existing library with the same name.
+</ParamField>
+
+<ParamField path="lib" type="string" required>
+  The name to register the library under. This name becomes the namespace prefix when calling the library's functions in Cypher.
+</ParamField>
+
+<ParamField path="script" type="string" required>
+  The JavaScript source code of the library. Must call `falkor.register()` to expose functions.
+</ParamField>
+
+A single library script can expose multiple functions, and may also contain private helper functions that are not registered:
+
+```javascript
+function ShapeType(shape) {
+    return shape.type;
+}
+
+function Triangle() {
+    return {type: 'triangle', a:2, b:3, c:5};
+}
+
+function RandomShape() {
+    return Triangle();
+}
+
+function Area(shape) {
+    if (ShapeType(shape) == 'triangle') {
+        return (shape.a * shape.b) / 2;
+    } else {
+        throw new Error("Unsupported shape");
+    }
+}
+
+function Perimeter(shape) {
+   if (ShapeType(shape) == 'triangle') {
+        return shape.a + shape.b + shape.c;
+    } else {
+        throw new Error("Unsupported shape");
+    } 
+}
+
+// Expose only the public functions
+falkor.register('Area', Area);
+falkor.register('Perimeter', Perimeter);
+falkor.register('RandomShape', RandomShape);
+```
+
+Once loaded, call functions using `LibraryName.FunctionName()` syntax in Cypher:
+
+```bash
+WITH Shapes.RandomShape() AS s
+WHERE s.a > 1
+CREATE (p:Position {area: Shapes.Area(s), perimeter: Shapes.Perimeter(s)})
+SET p += s
+RETURN s
+```
+
+---
+
+## GRAPH.UDF LIST
+
+Lists loaded UDF libraries and their registered functions.
+
+**Syntax**
+
+```bash
+GRAPH.UDF LIST [lib] [WITHCODE]
+```
+
+<ParamField path="lib" type="string">
+  If provided, returns only the specified library.
+</ParamField>
+
+<ParamField path="WITHCODE" type="keyword">
+  If provided, includes the library source code in the output.
+</ParamField>
+
+**Sample output with `WITHCODE`:**
+
+```bash
+GRAPH.UDF LIST WITHCODE
+1) 1) library_name
+   2) Shapes
+   3) functions
+   4) 1) Area
+      2) Perimeter
+      3) RandomShape
+   5) library_code
+   6) "function ShapeType(shape) {return shape.type;} function Triangle() {return {type: 'triangle', a:2, b:3, c:5};}...
+```
+
+---
+
+## GRAPH.UDF DELETE
+
+Removes a UDF library from the database.
+
+**Syntax**
+
+```bash
+GRAPH.UDF DELETE library
+```
+
+<ParamField path="library" type="string" required>
+  The name of the library to remove.
+</ParamField>
+
+```python
+from falkordb import FalkorDB
+
+db = FalkorDB(host='localhost', port=6379)
+db.udf_delete("Shapes")
+```
+
+---
+
+## GRAPH.UDF FLUSH
+
+Removes all UDF libraries from the database.
+
+**Syntax**
+
+```bash
+GRAPH.UDF FLUSH
+```
+
+```python
+from falkordb import FalkorDB
+
+db = FalkorDB(host='localhost', port=6379)
+db.udf_flush()
+```
+
+---
+
+## Writing UDF scripts
+
+### The `falkor` object
+
+Every UDF script has access to a global `falkor` object used to register functions and write log messages.
+
+#### falkor.register
+
+Exposes a function to FalkorDB so it can be called from Cypher queries.
+
+```javascript
+falkor.register(name, function)
+```
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | Yes | The name the function is exposed as in Cypher |
+| `function` | function | Yes | The function to expose |
+
+```javascript
+function add(a, b) {
+    return a + b;
+}
+
+falkor.register('addition', add);
+
+// Inline form also accepted
+falkor.register('Perimeter', function(s) { return s.a + s.b + s.c; });
+```
+
+#### falkor.log
+
+Logs a message to the database stdout.
+
+```javascript
+falkor.log(msg)
+```
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `msg` | string | Yes | The message to log |
+
+---
+
+### Data types in UDFs
+
+All FalkorDB data types are accessible inside UDFs.
+
+#### Node
+
+A node object exposes the following properties:
+
+| Property | Description |
+|---|---|
+| `id` | Node's internal ID |
+| `labels` | Array of the node's labels |
+| `attributes` | Map of the node's properties |
+
+```javascript
+function stringify_node(n) {
+    return "id: " + n.id +
+           " labels: " + JSON.stringify(n.labels) +
+           " attributes: " + JSON.stringify(n.attributes);
+}
+```
+
+Nodes also expose a `getNeighbors(config)` function for traversing to adjacent nodes. The optional config map accepts:
+
+| Option | Type | Description | Values |
+|---|---|---|---|
+| `direction` | string | Edge direction to traverse | `'incoming'` / `'outgoing'` / `'both'` |
+| `types` | string[] | Relationship types to consider | e.g. `['KNOWS', 'WORKS_AT']` |
+| `labels` | string[] | Node labels to consider | e.g. `['Person', 'City']` |
+| `returnType` | string | Return nodes or edges | `'nodes'` / `'edges'` |
+
+#### Edge
+
+An edge object exposes the following properties:
+
+| Property | Description |
+|---|---|
+| `id` | Edge's internal ID |
+| `type` | The relationship type |
+| `source` | The start node |
+| `target` | The end node |
+| `attributes` | Map of the edge's properties |
+
+```javascript
+function stringify_edge(e) {
+    return "id: " + e.id +
+           " type: " + e.type +
+           " sourceNode: " + e.source.id +
+           " targetNode: " + e.target.id +
+           " attributes: " + JSON.stringify(e.attributes);
+}
+```
+
+#### Path
+
+A path object exposes:
+
+| Property | Description |
+|---|---|
+| `nodes` | Array of nodes in the path |
+| `length` | Number of relationships in the path |
+| `relationships` | Array of edges in the path |
+
+```javascript
+function stringify_path(p) {
+    return "nodes: " + p.nodes +
+           "length: " + p.length +
+           "relationships: " + p.relationships;
+}
+```
+
+---
+
+### The `graph` object
+
+UDFs have access to a global `graph` object representing the current executing graph.
+
+#### graph.traverse
+
+Performs multi-source traversal. Accepts the same config map as `node.getNeighbors()`. Faster than calling `getNeighbors()` in a loop when starting from multiple source nodes.
+
+```javascript
+function multi_source_bfs(sources, config) {
+    const targets = graph.traverse(sources, config);
+    // targets[i] is an array of node or edge objects for sources[i]
+    const s0_neighbors = targets[0];
+}
+```
+
+#### graph.getNodeById
+
+Looks up and returns a single node by its internal graph ID. Returns `null` if no node with the given ID exists.
+
+```javascript
+graph.getNodeById(id)
+```
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | Yes | The internal ID of the node to retrieve |
+
+```javascript
+function getNode(id) {
+    let node = graph.getNodeById(id);
+    return node;
+}
+falkor.register('getNode', getNode);
+```
+
+```bash
+# Retrieve the node with internal ID 0
+RETURN MyLib.getNode(0)
+```
+
+#### graph.iterateNodes
+
+Returns an iterator over all nodes in the graph that carry the specified label. Yields **Node** objects one at a time with a `for...of` loop.
+
+```javascript
+graph.iterateNodes(label)
+```
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `label` | string | Yes | The node label to filter by |
+
+```javascript
+function getNamesByLabel(label) {
+    let names = [];
+    let it = graph.iterateNodes(label);
+    for (let node of it) {
+        names.push(node.name);
+    }
+    return names;
+}
+falkor.register('getNamesByLabel', getNamesByLabel);
+```
+
+```bash
+RETURN MyLib.getNamesByLabel('Person')
+```
+
+#### graph.iterateEdges
+
+Returns an iterator over all edges in the graph with the specified relationship type. Yields **Edge** objects one at a time with a `for...of` loop.
+
+```javascript
+graph.iterateEdges(relType)
+```
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `relType` | string | Yes | The relationship type to filter by |
+
+```javascript
+function getEdgesByType(relType) {
+    let edges = [];
+    let it = graph.iterateEdges(relType);
+    for (let edge of it) {
+        edges.push(edge);
+    }
+    return edges;
+}
+falkor.register('getEdgesByType', getEdgesByType);
+```
+
+```bash
+RETURN MyLib.getEdgesByType('KNOWS')
+```
+
+---
+
+## Advanced examples
+
+### Jaccard similarity
+
+This example implements Jaccard similarity between nodes: `J(A,B) = |A ∩ B| / |A ∪ B|`.
+
+**collection.js**
+
+```javascript
+function union(a, b) {
+  return [...new Set([...a, ...b])];
+}
+
+function intersection(a, b) {
+  const setB = new Set(b);
+  return a.filter(x => setB.has(x));
+}
+
+falkor.register('union', union);
+falkor.register('intersection', intersection);
+```
+
+**similarity.js**
+
+```javascript
+function jaccard(a, b) {
+    const aIds = a.getNeighbors().map(x => x.id);
+    const bIds = b.getNeighbors().map(x => x.id);
+
+    const unionSize = union(aIds, bIds).length;
+    const intersectionSize = intersection(aIds, bIds).length;
+
+    return unionSize === 0 ? 0 : intersectionSize / unionSize;
+}
+
+falkor.register('jaccard', jaccard);
+```
+
+```python
+from falkordb import FalkorDB
+
+db = FalkorDB()
+g = db.select_graph("G")
+
+def load_script(name, script_path):
+    with open(script_path, "r") as f:
+        content = f.read()
+        db.udf_load(name, content, True)
+
+load_script("collection", "./collection.js")
+load_script("similarity", "./similarity.js")
+```
+
+```bash
+MATCH (alice:Person {name: 'Alice'}), (n)
+RETURN alice.name, n.name, similarity.jaccard(alice, n) AS sim
+```
+
+**Output:**
+
+```bash
+Jaccard similarity between Alice and Eve is: 0.333
+Jaccard similarity between Alice and Bob is: 0.2
+Jaccard similarity between Alice and Dave is: 0
+Jaccard similarity between Alice and Carol is: 0.25
+Jaccard similarity between Alice and Alice is: 1
+```
+
+### Custom graph traversal
+
+This example implements a DFS traversal that only expands to neighbors whose `amount` value is greater than the accumulated sum on the current path:
+
+```javascript
+function DFS_IncreasingAmounts(n, visited, total, reachables) {
+    visited.push(n.id);
+    
+    for (const neighbor of n.getNeighbors()) {        
+        if (visited.includes(neighbor.id) || neighbor.amount <= total) {
+            continue;
+        }
+
+        reachables.push(neighbor);
+
+        DFS_IncreasingAmounts(
+            neighbor, 
+            visited, 
+            total + neighbor.amount,
+            reachables
+        );
+    }
+}
+
+function CollectIncreasingAmounts(n) {
+    const visited = [];
+    const reachables = [];
+
+    DFS_IncreasingAmounts(n, visited, n.amount, reachables);
+
+    return reachables;
+}
+
+falkor.register('CollectIncreasingAmounts', CollectIncreasingAmounts);
+```
+
+```python
+from falkordb import FalkorDB
+
+db = FalkorDB()
+g = db.select_graph("G")
+
+with open("./traversals.js", "r") as f:
+    content = f.read()
+    db.udf_load("Traversals", content, True)
+
+q = """MATCH (n:Transaction)
+       WHERE n.id = 12
+       RETURN Traversals.CollectIncreasingAmounts(n)"""
+
+reachables = g.query(q).result_set[0][0]
+for node in reachables:
+    print(f"Node ID: {node.id}, Amount: {node.properties.get('amount')}")
+```
+
+---
+
+## FLEX library
+
+FLEX (FalkorDB Library of Extensions) is FalkorDB's open-source community UDF package, available at [github.com/FalkorDB/flex](https://github.com/FalkorDB/flex).
+
+FLEX provides ready-to-use utility functions across several categories:
+
+<CardGroup cols={2}>
+  <Card title="Similarity (flex.sim.*)" icon="chart-bar">
+    Set similarity metrics including Jaccard coefficient for fuzzy matching and comparison.
+  </Card>
+  <Card title="Text (flex.text.*)" icon="font">
+    String manipulation, case conversion, padding, regex extraction, and string similarity metrics (Levenshtein, Jaro-Winkler).
+  </Card>
+  <Card title="Collections (flex.coll.*)" icon="list">
+    List operations including zip, union, intersection, shuffle, and frequency counting.
+  </Card>
+  <Card title="Maps (flex.map.*)" icon="table">
+    Map manipulation: merge, submap extraction, key removal, and pair-to-map conversion.
+  </Card>
+  <Card title="JSON (flex.json.*)" icon="braces">
+    JSON serialization and deserialization utilities.
+  </Card>
+  <Card title="Date (flex.date.*)" icon="calendar">
+    Date and time formatting, parsing, truncation, and timezone conversion.
+  </Card>
+  <Card title="Bitwise (flex.bitwise.*)" icon="binary">
+    Low-level bitwise AND, OR, XOR, NOT, and bit-shift operations on integers.
+  </Card>
+</CardGroup>
+
+### FLEX function reference
+
+#### Similarity
+
+| Function | Description |
+|---|---|
+| `flex.sim.jaccard` | Calculate Jaccard similarity coefficient between sets |
+
+#### Text
+
+| Function | Description |
+|---|---|
+| `flex.text.capitalize` | Capitalize the first character of a string |
+| `flex.text.decapitalize` | Lowercase the first character of a string |
+| `flex.text.swapCase` | Swap the case of all characters |
+| `flex.text.camelCase` | Convert string to camelCase |
+| `flex.text.upperCamelCase` | Convert string to UpperCamelCase (PascalCase) |
+| `flex.text.snakeCase` | Convert string to snake_case |
+| `flex.text.format` | Format string with placeholder substitution |
+| `flex.text.indexOf` | Find first occurrence of substring |
+| `flex.text.indexesOf` | Find all occurrences of substring |
+| `flex.text.join` | Join array elements with a delimiter |
+| `flex.text.lpad` | Left-pad string to target length |
+| `flex.text.rpad` | Right-pad string to target length |
+| `flex.text.regexGroups` | Extract regex matches and capture groups |
+| `flex.text.repeat` | Repeat a string multiple times |
+| `flex.text.replace` | Replace text using a regex pattern |
+| `flex.text.jaroWinkler` | Compute Jaro-Winkler similarity for short strings |
+| `flex.text.levenshtein` | Compute Levenshtein edit distance between strings |
+
+#### Collections
+
+| Function | Description |
+|---|---|
+| `flex.coll.zip` | Combine two lists element-by-element into pairs |
+| `flex.coll.union` | Combine lists and return unique elements |
+| `flex.coll.intersection` | Find common elements between lists |
+| `flex.coll.shuffle` | Randomly shuffle list elements |
+| `flex.coll.frequencies` | Count the frequency of each element in a list |
+
+#### Maps
+
+| Function | Description |
+|---|---|
+| `flex.map.merge` | Shallow-merge multiple maps |
+| `flex.map.fromPairs` | Convert a list of key-value pairs to a map |
+| `flex.map.submap` | Extract a subset of keys from a map |
+| `flex.map.removeKey` | Remove a single key from a map |
+| `flex.map.removeKeys` | Remove multiple keys from a map |
+
+#### JSON
+
+| Function | Description |
+|---|---|
+| `flex.json.toJson` | Serialize a value to a JSON string |
+| `flex.json.fromJsonMap` | Parse a JSON string to a map |
+| `flex.json.fromJsonList` | Parse a JSON string to a list |
+
+#### Date
+
+| Function | Description |
+|---|---|
+| `flex.date.format` | Format a date/time value with a pattern and timezone |
+| `flex.date.parse` | Parse a date/time string with an optional pattern |
+| `flex.date.truncate` | Truncate a date to a specific unit (day, month, etc.) |
+| `flex.date.toTimeZone` | Convert a date to a timezone offset |
+
+#### Bitwise
+
+| Function | Description |
+|---|---|
+| `flex.bitwise.and` | Bitwise AND |
+| `flex.bitwise.or` | Bitwise OR |
+| `flex.bitwise.xor` | Bitwise XOR |
+| `flex.bitwise.not` | Bitwise NOT (one's complement) |
+| `flex.bitwise.shiftLeft` | Left bit shift |
+| `flex.bitwise.shiftRight` | Right bit shift with sign extension |

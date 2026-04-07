@@ -1,122 +1,105 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "FalkorDB",
+  "theme": "sequoia",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#b36ecc",
+    "light": "#ee757f",
+    "dark": "#f2e7eb"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/c57f262f-d049-4ae7-a74c-b6e78ff05c1e.png",
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/falkordb/falkordb"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/falkordb/falkordb"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
+              "introduction",
               "quickstart",
-              "development"
+              "getting-started/clients",
+              "getting-started/configuration"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Cypher Reference",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "cypher/overview",
+              "cypher/clauses",
+              "cypher/functions",
+              "cypher/procedures",
+              "cypher/indexing",
+              "cypher/known-limitations"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Graph Algorithms",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "algorithms/overview",
+              "algorithms/pathfinding",
+              "algorithms/centrality",
+              "algorithms/community-detection"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Operations",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "operations/deployment",
+              "operations/persistence",
+              "operations/replication-cluster",
+              "operations/kubernetes",
+              "operations/migration",
+              "operations/monitoring"
+            ]
+          },
+          {
+            "group": "GenAI & Integrations",
+            "pages": [
+              "genai/graphrag-sdk",
+              "genai/langchain-langgraph",
+              "genai/llamaindex",
+              "genai/mcp-server",
+              "genai/agentic-memory",
+              "integration/overview"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "Command Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Commands",
             "pages": [
-              "api-reference/introduction"
+              "commands/overview",
+              "commands/graph-query",
+              "commands/graph-management",
+              "commands/graph-config",
+              "commands/udfs"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Cloud",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "cloud/overview",
+              "cloud/pricing-tiers",
+              "cloud/enterprise"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

@@ -1,0 +1,99 @@
+---
+title: "Command reference"
+description: "Overview of all FalkorDB commands, organized by category."
+---
+
+FalkorDB is a graph database that exposes its functionality using the [openCypher](https://opencypher.org/) query language. Its core commands accept openCypher queries, and additional commands are available for configuration and metadata retrieval.
+
+## Command syntax conventions
+
+Commands are issued over the Redis protocol. Most commands require a graph key name as their first argument.
+
+```bash
+GRAPH.QUERY graph_name "CYPHER query"
+```
+
+- Optional arguments are enclosed in square brackets: `[timeout]`
+- Additional optional arguments are indicated by an ellipsis: `...`
+
+<Note>
+FalkorDB commands are available as a Redis module. Connect to FalkorDB using any Redis-compatible client or the Redis CLI.
+</Note>
+
+## Command categories
+
+<CardGroup cols={2}>
+  <Card title="Query commands" icon="magnifying-glass" href="/commands/graph-query">
+    Execute Cypher queries, read-only queries, explain and profile execution plans, and inspect slow query logs.
+  </Card>
+  <Card title="Management commands" icon="wrench" href="/commands/graph-management">
+    Create, delete, copy, and list graphs. Inspect running queries, memory usage, and manage constraints.
+  </Card>
+  <Card title="Configuration commands" icon="sliders" href="/commands/graph-config">
+    Get and set FalkorDB runtime configuration parameters such as query timeout, thread count, and cache size.
+  </Card>
+  <Card title="User-defined functions" icon="code" href="/commands/udfs">
+    Load, list, and delete custom JavaScript UDF libraries to extend FalkorDB's built-in function set.
+  </Card>
+</CardGroup>
+
+## Full command index
+
+| Command | Category | Description |
+|---|---|---|
+| `GRAPH.QUERY` | Query | Execute a Cypher query against a graph |
+| `GRAPH.RO_QUERY` | Query | Execute a read-only Cypher query |
+| `GRAPH.EXPLAIN` | Query | Return a query execution plan without running the query |
+| `GRAPH.PROFILE` | Query | Execute a query and return an annotated execution plan with metrics |
+| `GRAPH.SLOWLOG` | Query | Return the 10 slowest queries for a graph |
+| `GRAPH.DELETE` | Management | Delete a graph and all its entities |
+| `GRAPH.LIST` | Management | List all graph keys in the keyspace |
+| `GRAPH.COPY` | Management | Copy a graph to a new key |
+| `GRAPH.INFO` | Management | Return information about running and waiting queries |
+| `GRAPH.MEMORY USAGE` | Management | Return detailed memory usage statistics for a graph |
+| `GRAPH.CONSTRAINT CREATE` | Management | Create a mandatory or unique constraint |
+| `GRAPH.CONSTRAINT DROP` | Management | Delete a constraint |
+| `GRAPH.CONFIG GET` | Configuration | Retrieve the current value of a configuration parameter |
+| `GRAPH.CONFIG SET` | Configuration | Update the value of a configuration parameter |
+| `GRAPH.UDF LOAD` | UDFs | Load a JavaScript UDF library |
+| `GRAPH.UDF LIST` | UDFs | List loaded UDF libraries |
+| `GRAPH.UDF DELETE` | UDFs | Remove a UDF library |
+| `GRAPH.UDF FLUSH` | UDFs | Remove all UDF libraries |
+| `ACL SETUSER` | Access control | Define or update a user's permissions |
+| `ACL GETUSER` | Access control | Retrieve details about a user |
+| `ACL DELUSER` | Access control | Delete a user from the ACL |
+| `ACL LIST` | Access control | List all configured users |
+| `ACL LOG` | Access control | Display a log of ACL-related events |
+
+## Using commands from the Redis CLI
+
+Connect to a running FalkorDB instance with the Redis CLI and issue commands directly:
+
+```bash
+redis-cli -h localhost -p 6379
+127.0.0.1:6379> GRAPH.QUERY us_government "MATCH (p:president) RETURN p.name"
+```
+
+## Using commands from a client library
+
+FalkorDB provides official client libraries for Python, JavaScript, Java, and Rust that expose native-language APIs for all commands.
+
+<CodeGroup>
+
+```python python
+from falkordb import FalkorDB
+
+db = FalkorDB(host='localhost', port=6379)
+graph = db.select_graph('us_government')
+result = graph.query("MATCH (p:president) RETURN p.name")
+```
+
+```javascript javascript
+import { FalkorDB } from 'falkordb';
+
+const db = await FalkorDB.connect({ socket: { host: 'localhost', port: 6379 } });
+const graph = db.selectGraph('us_government');
+const result = await graph.query("MATCH (p:president) RETURN p.name");
+```
+
+</CodeGroup>
